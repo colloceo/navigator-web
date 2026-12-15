@@ -97,9 +97,7 @@ export function ReportsPage() {
                 </li>
               ) : (
                 <li key={row.id} className="flex items-center gap-3 p-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-                    <Fuel className="h-5 w-5" />
-                  </div>
+                  <Fuel className="h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-ink">
                       {row.volume} {row.metric_unit === 'gal' ? 'gal' : 'L'}
