@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { CodeInput } from '../../components/ui/CodeInput';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { isEmail, useAuth, type OtpChannel } from '../../contexts/AuthContext';
-import { APP_VERSION_LABEL } from '../../utils/appVersion';
+import { AuthLayout } from '../../components/layout/AuthLayout';
 
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 30;
@@ -84,8 +84,8 @@ export function SignInPage() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-bg px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
-      <div className="mx-auto w-full max-w-md">
+    <AuthLayout>
+      <div>
         {channel ? (
           <button type="button" onClick={() => setChannel(null)} className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-ink2 hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Change {isEmail(identity) ? 'email' : 'number'}
@@ -96,10 +96,10 @@ export function SignInPage() {
           </Link>
         )}
 
-        <img src="/brand/icon-192.png" alt="" className="mt-6 h-12 w-12 rounded-xl" />
+        <img src="/brand/icon-192.png" alt="" className="mt-6 h-12 w-12 rounded-xl lg:hidden" />
 
         {!channel ? (
-          <form onSubmit={send} className="mt-5" noValidate>
+          <form onSubmit={send} className="mt-5 lg:mt-8" noValidate>
             <h1 className="text-2xl font-bold tracking-tight text-ink">Sign in</h1>
             <p className="mt-1.5 text-sm text-ink2">We'll send you a {CODE_LENGTH}-digit code. Use the {label.toLowerCase()} your organisation has on file.</p>
             <label htmlFor="identity" className="label mt-7">
@@ -129,7 +129,7 @@ export function SignInPage() {
             </button>
           </form>
         ) : (
-          <div className="mt-5">
+          <div className="mt-5 lg:mt-8">
             <h1 className="text-2xl font-bold tracking-tight text-ink">Enter your code</h1>
             <p className="mt-1.5 text-sm text-ink2">
               {/* The server picks the channel (SMS, falling back to email), so say what it actually used. */}
@@ -159,7 +159,6 @@ export function SignInPage() {
           </div>
         )}
       </div>
-      <p className="mt-auto pt-10 text-center text-[11px] text-muted">Silica Drive {APP_VERSION_LABEL}</p>
-    </div>
+    </AuthLayout>
   );
 }
