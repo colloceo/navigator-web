@@ -1,16 +1,19 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Gauge, Inbox, Navigation } from 'lucide-react';
+import { format } from 'date-fns';
+import { ArrowRight, ChevronRight, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
+import { StopsRail } from '../../components/OrderCard';
 import { useAuth } from '../../contexts/AuthContext';
 import { useDriverLocation, useFastLocation } from '../../contexts/LocationContext';
 import { useDriverOrders } from '../../hooks/useDriverOrders';
 import { useOrderRoute } from '../../hooks/useOrderRoute';
-import { mapsDirectionsUrl, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
-import { isCurrentWork, orderPill } from '../../utils/orderGroups';
+import { mapsDirectionsUrl, money, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
+import type { Order } from '../../types';
+import { isCurrentWork, isFinishedOrder, needsResponse, orderPill } from '../../utils/orderGroups';
 import { formatDistance, formatDuration } from '../../utils/route';
 
 export function DashboardPage() {
@@ -20,6 +23,15 @@ export function DashboardPage() {
 
   const current = useMemo(() => data?.active.find(isCurrentWork) ?? null, [data]);
   const waiting = useMemo(() => (data?.active ?? []).filter((o) => o.status === 'created').length, [data]);
+  const toRespond = useMemo(() => (data?.active ?? []).filter(needsResponse), [data]);
+  const upNext = useMemo(
+    () => (data?.active ?? []).filter((o) => o.id !== current?.id && !needsResponse(o) && !isFinishedOrder(o)),
+    [data, current]
+  );
+  const doneToday = useMemo(() => (data?.today ?? []).filter(isFinishedOrder).length, [data]);
+  const activeCount = useMemo(() => (data?.active ?? []).filter((o) => !isFinishedOrder(o)).length, [data]);
+  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : '–';
+  const customer = current?.customer ?? null;
   const route = useOrderRoute(current);
   useFastLocation(!!current && !!driver?.online);
 
@@ -29,7 +41,7 @@ export function DashboardPage() {
   const speedKmh = position?.speed != null && position.speed >= 0 ? Math.round(position.speed * 3.6) : null;
 
   return (
-    <div className="relative flex h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh] lg:flex-row lg:gap-6 lg:p-8">
+    <div className="relative flex h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh] lg:flex-row">
       {/* header floats over the map on phones */}
       <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
         <Link to="/account" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-sheet/95 px-3 py-2 shadow-md backdrop-blur">
@@ -41,7 +53,7 @@ export function DashboardPage() {
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden lg:rounded lg:border lg:border-line">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <OrderMap
           stops={route.stops}
           currentStop={route.currentStop}
@@ -58,10 +70,12 @@ export function DashboardPage() {
         )}
       </div>
 
-      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet p-4 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:mt-0 lg:w-96 lg:shrink-0 lg:self-start lg:rounded-2xl lg:border lg:p-5 lg:shadow-none">
-        <div className="mb-4 hidden items-center gap-3 lg:flex">
-          <h1 className="flex-1 text-2xl font-bold tracking-tight text-ink">Dashboard</h1>
+      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet p-4 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:mt-0 lg:h-full lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:rounded-none lg:border-l lg:border-t-0 lg:p-0 lg:shadow-none xl:w-[440px]">
+        <div className="hidden border-b border-line p-5 lg:block">
+          <p className="text-xs font-medium text-muted">{format(new Date(), 'EEEE, d MMMM')}</p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink">Dashboard</h1>
         </div>
+        <div className="lg:p-5">
         {current && destination ? (
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -114,11 +128,94 @@ export function DashboardPage() {
             </div>
           </div>
         )}
-        <div className="mt-4 hidden lg:block">
-          <OnlineToggle />
+        </div>
+
+        {/* Desktop: fill the panel with what a driver needs next */}
+        <div className="hidden lg:block">
+          {current && (
+            <PanelSection title="Route">
+              <StopsRail order={current} current={route.currentStop} callable />
+            </PanelSection>
+          )}
+
+          {current && customer?.name && (
+            <PanelSection title="Customer">
+              <div className="flex items-center gap-3">
+                <Avatar name={customer.name} src={customer.photo_url} size="sm" />
+                <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{customer.name}</p>
+                {customer.phone && (
+                  <a href={`tel:${customer.phone}`} aria-label="Call customer" className="btn-quiet px-3 py-2">
+                    <Phone className="h-4 w-4" />
+                  </a>
+                )}
+                {customer.email && (
+                  <a href={`mailto:${customer.email}`} aria-label="Email customer" className="btn-quiet px-3 py-2">
+                    <Mail className="h-4 w-4" />
+                  </a>
+                )}
+              </div>
+            </PanelSection>
+          )}
+
+          <PanelSection title="Today">
+            <dl className="grid grid-cols-3 gap-2 text-center">
+              <Stat label="Active" value={String(activeCount)} />
+              <Stat label="Completed" value={String(doneToday)} />
+              <Stat label="Earned" value={earned} />
+            </dl>
+          </PanelSection>
+
+          {toRespond.length > 0 && (
+            <PanelSection title="Needs your response" count={toRespond.length}>
+              <OrderRows orders={toRespond} />
+            </PanelSection>
+          )}
+
+          <PanelSection title="Up next" count={upNext.length || undefined}>
+            {upNext.length ? <OrderRows orders={upNext.slice(0, 5)} /> : <p className="text-sm text-ink2">Nothing else lined up yet.</p>}
+            <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
+              All orders <ArrowRight className="h-4 w-4" />
+            </Link>
+          </PanelSection>
         </div>
       </aside>
     </div>
+  );
+}
+
+function PanelSection({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-line px-5 py-4">
+      <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
+        {title}
+        {count != null && <span className="rounded-full bg-card px-1.5 text-[11px] text-ink2">{count}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function OrderRows({ orders }: { orders: Order[] }) {
+  return (
+    <ul className="-mx-2">
+      {orders.map((o) => {
+        const stops = orderStops(o);
+        const last = stops[stops.length - 1];
+        const pill = orderPill(o);
+        return (
+          <li key={o.id}>
+            <Link to={`/orders/${o.id}`} className="flex items-center gap-3 rounded px-2 py-2.5 hover:bg-card">
+              <div className="min-w-0 flex-1">
+                <p className="font-mono text-xs font-semibold text-ink">{orderNumber(o)}</p>
+                <p className="truncate text-sm text-ink2">{last ? `To ${placeTitle(last)}` : 'No stops yet'}</p>
+              </div>
+              <Badge tone={pill.tone}>{pill.label}</Badge>
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

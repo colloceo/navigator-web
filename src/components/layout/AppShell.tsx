@@ -60,7 +60,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className={`mx-auto w-full max-w-5xl flex-1 ${immersive ? '' : `pb-[calc(4.5rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
+        <main className={`mx-auto w-full flex-1 ${fullHeight ? 'max-w-none' : 'max-w-5xl'} ${immersive ? '' : `pb-[calc(4.5rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
           <Outlet />
         </main>
       </div>
