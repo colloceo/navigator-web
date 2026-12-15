@@ -22,8 +22,19 @@ function recentlyDismissed(): boolean {
   return !!at && Date.now() - at < SNOOZE_MS;
 }
 
-export const InstallBanner: React.FC = () => {
+type Placement = 'tabs' | 'under-header' | 'top';
+
+/** Phone position: above the bottom tabs, under the dashboard's floating header, or at the top. */
+const PHONE_POSITION: Record<Placement, string> = {
+  tabs: 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
+  'under-header': 'top-[calc(4.75rem+env(safe-area-inset-top))]',
+  top: 'top-[calc(0.75rem+env(safe-area-inset-top))]',
+};
+
+export const InstallBanner: React.FC<{ placement?: Placement }> = ({ placement }) => {
   const location = useLocation();
+  // The dashboard's trip card fills the bottom of the screen, so the card goes up top there.
+  const where: Placement = placement ?? (location.pathname === '/dashboard' ? 'under-header' : 'tabs');
   const [promptEvent, setPromptEvent] = useState<BeforeInstallPromptEvent | null>(() => window.__silicaInstallPrompt ?? null);
   const [ready, setReady] = useState(false);
   const [hidden, setHidden] = useState(() => isStandalone() || recentlyDismissed());
@@ -46,7 +57,7 @@ export const InstallBanner: React.FC = () => {
   }, []);
 
   // iOS never fires beforeinstallprompt, so it gets instructions instead of an Install button.
-  const canShow = ready && !hidden && (ios || !!promptEvent) && !(/^\/(chat|orders|reports)\/./.test(location.pathname) || location.pathname === '/dashboard');
+  const canShow = ready && !hidden && (ios || !!promptEvent) && !/^\/(chat|orders|reports)\/./.test(location.pathname);
   if (!canShow) return null;
 
   const dismiss = () => {
@@ -68,7 +79,7 @@ export const InstallBanner: React.FC = () => {
     <div
       role="dialog"
       aria-label="Install Silica Drive"
-      className="fixed z-30 inset-x-2.5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:inset-x-auto lg:right-6 lg:bottom-6 lg:w-96 rounded-xl border border-line bg-raised shadow-lg shadow-black/20 p-3.5"
+      className={`fixed z-30 inset-x-2.5 ${PHONE_POSITION[where]} lg:inset-x-auto lg:top-auto lg:right-6 lg:bottom-6 lg:w-96 rounded-xl border border-line bg-raised shadow-lg shadow-black/20 p-3.5`}
     >
       <div className="flex items-start gap-3">
         <img src="/brand/icon-192.png" alt="" className="w-11 h-11 rounded-[10px] shrink-0" />

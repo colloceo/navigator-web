@@ -19,6 +19,8 @@ export function AppShell() {
   const location = useLocation();
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
+  // The dashboard map is already sized to the screen; extra desktop padding made it scroll.
+  const fullHeight = location.pathname === '/dashboard';
 
   return (
     <div className="flex min-h-[100dvh] bg-bg">
@@ -58,7 +60,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className={`mx-auto w-full max-w-5xl flex-1 ${immersive ? '' : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] lg:pb-8'}`}>
+        <main className={`mx-auto w-full max-w-5xl flex-1 ${immersive ? '' : `pb-[calc(4.5rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
           <Outlet />
         </main>
       </div>

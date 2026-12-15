@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { AuthLayout, FeatureList } from '../../components/layout/AuthLayout';
+import { InstallBanner } from '../../components/layout/InstallBanner';
 
 export function WelcomePage() {
   return (
@@ -30,6 +31,7 @@ export function WelcomePage() {
           </p>
         </div>
       </div>
+      <InstallBanner placement="top" />
     </AuthLayout>
   );
 }
