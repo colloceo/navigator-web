@@ -21,9 +21,7 @@ export function WelcomePage() {
         <ul className="mt-9 space-y-3">
           {POINTS.map(({ icon: Icon, title, text }) => (
             <li key={title} className="flex gap-3.5 rounded-xl border border-line bg-sheet p-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
-                <Icon className="h-5 w-5" />
-              </div>
+              <Icon className="mt-0.5 h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
               <div>
                 <p className="text-sm font-semibold text-ink">{title}</p>
                 <p className="mt-0.5 text-[13px] leading-5 text-ink2">{text}</p>
