@@ -1,5 +1,7 @@
 # Silica Drive (web)
 
+Live at **https://drive.silica.ke** (formerly navigator.silica.ke).
+
 The browser version of the Silica Drive driver app: sign in with a one-time code, see today's orders and offers, start a job, update its status with proof of delivery (photo, signature or parcel code), chat with dispatch, file issue and fuel reports, and go online or offline.
 
 Vite + React + TypeScript + Tailwind, installable as a PWA. Same Fleetbase driver API (`/v1`) the phone app uses.
