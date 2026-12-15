@@ -14,15 +14,15 @@ npm run dev -- --host 127.0.0.1
 
 ## How the API is reached (and why the key stays on the server)
 
-The browser only ever calls this site's own `/api/...`. In development the Vite proxy forwards it to `FLEETBASE_HOST`; in production nginx does. The server key (`FLEETBASE_KEY`) is attached **by the proxy, only** to the three requests made before a driver has their own token:
-`drivers/auth-config`, `drivers/login-with-sms` and `drivers/verify-code`. Everything after sign-in uses the driver's own token. The key is never in the JS bundle.
+The browser only ever calls this site's own `/api/...`. In development the Vite proxy forwards it to `FLEETBASE_HOST`; in production nginx does. The server key (`FLEETBASE_KEY`) is attached **by the proxy, only** to the requests made before a driver has their own token:
+`drivers/auth-config`, `drivers/login-with-sms`, `drivers/verify-code`, and, for self sign-up, `drivers/signup/request-code` and `drivers/signup`. Everything after sign-in uses the driver's own token. The key is never in the JS bundle.
 
 This also means no CORS change is needed on the API.
 
 Example nginx block:
 
 ```nginx
-location ~ ^/api/v1/drivers/(login-with-sms|verify-code|auth-config)$ {
+location ~ ^/api/v1/drivers/(login-with-sms|verify-code|auth-config|signup/request-code|signup)$ {
     proxy_pass https://api.silica.ke/v1/drivers/$1$is_args$args;
     proxy_set_header Host api.silica.ke;
     proxy_set_header Authorization "Bearer <FLEETBASE_KEY>";
@@ -38,13 +38,58 @@ location / {
 }
 ```
 
-Because those three paths carry the key, rate-limit them at the proxy.
+Because those paths carry the key, rate-limit them at the proxy.
+
+### Self sign-up and document photos
+
+The "Create an account" link only shows when the server's `drivers/auth-config` has `selfSignup.enabled` with `method: "button"`, as in the phone app. If the organisation also asks for documents (`requiredDocuments`), the photos go to `files/base64` **before the driver has a token**. Letting that path carry the server key means anyone who finds the site can upload files into the organisation, so the dev proxy only does it when `ALLOW_SIGNUP_UPLOADS=true`, and the nginx example above leaves it out. Turn it on only with tight rate limits and a size cap (`client_max_body_size`), or keep document sign-up in the phone app.
+
+## What matches the phone app
+
+- **Location first:** as in the app, a driver must allow location before using it.
+- **Dashboard:** a full-screen map with the current stop, ETA, distance left, progress and speed. The route comes from OSRM and is redrawn after the driver has moved 150 m.
+- **Orders:**
+  - sections: Active now, Needs your response, Upcoming, Completed today, Recent
+  - offers can be accepted or declined (assigned or ad-hoc)
+  - updates arrive live over the socket
+- **Order detail:**
+  - the live route, change stop, call each stop
+  - call, email or chat with the customer
+  - items with QR code and barcode
+  - custom fields, timeline, documents and proof of delivery
+  - comments (reply, edit, delete)
+  - start the order, update status, proof of delivery
+- **Chat:**
+  - start a conversation and add or remove people
+  - send photos
+  - live messages
+- **Reports:** issues and fuel reports with photos, location, edit and delete.
+- **Account:**
+  - profile photo; edit name, email and phone
+  - today's active orders, earnings and time left
+  - organisation switch, vehicle, theme
+  - terms, privacy, clear cache
+- **Self sign-up:** when the organisation allows it; see above.
+
+Not carried over:
+- the app's Vehicle and Fleet screens, which are unreachable stubs in the app
+- language switching (the web is English only)
+
+## Realtime and routing
+
+- **Live updates:** these use SocketCluster (`VITE_SOCKETCLUSTER_*`, default `wss://ws.silica.ke/socketcluster/`), authenticated with a short-lived token from `socket/token`.
+  - Channels: `driver.{id}`, `order.{id}`, `chat.{id}` and `user.{id}`.
+  - If the socket is unavailable, the app falls back to polling.
+- **Routes:** these come from `VITE_OSRM_URL` (default: the public `router.project-osrm.org`, the same as the phone app).
+  - That sends stop and driver coordinates to the OSRM server.
+  - Point it at your own OSRM instance if that matters for you.
 
 ## Limits of a browser
 
-- Location is only sent while the page is open and the driver is online (`drivers/{id}/track`, at most every 30 s). All-day background tracking and job alerts need the phone app.
+- Location is only sent while the page is open and the driver is online (`drivers/{id}/track`, every 5 s during a trip and every 30 s otherwise). All-day background tracking needs the phone app.
+- No push notifications, so new jobs only show while the page is open (live over the socket).
 - Barcode proof is typed in, not scanned.
-- No push notifications; lists refresh by polling.
+- Report photos are remembered on the device that took them (the API does not list them back), as in the app.
 
 ## Versions
 

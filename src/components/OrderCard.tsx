@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom';
-import { ChevronRight, Clock } from 'lucide-react';
+import { ChevronRight, Clock, Phone } from 'lucide-react';
 import type { Order } from '../types';
 import { dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
-import { statusLabel, statusTone } from '../utils/orderStatus';
+import { orderPill } from '../utils/orderGroups';
 import { Badge } from './ui/Badge';
 
-export function StopsRail({ order, compact = false }: { order: Order; compact?: boolean }) {
+export function StopsRail({ order, compact = false, current = -1, callable = false }: { order: Order; compact?: boolean; current?: number; callable?: boolean }) {
   const stops = orderStops(order);
   if (!stops.length) return <p className="text-sm text-muted">No stops on this order.</p>;
   const shown = compact && stops.length > 3 ? [stops[0], stops[stops.length - 1]] : stops;
@@ -22,11 +22,19 @@ export function StopsRail({ order, compact = false }: { order: Order; compact?: 
               className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${first ? 'border-accent bg-sheet' : last ? 'border-ok bg-ok' : 'border-ink2 bg-sheet'}`}
               aria-hidden="true"
             />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-ink">{placeTitle(stop)}</p>
+            <div className="min-w-0 flex-1">
+              <p className={`truncate text-sm font-semibold ${current >= 0 && i < current ? 'text-muted line-through' : 'text-ink'}`}>
+                {placeTitle(stop)}
+                {current === i && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent no-underline">Now</span>}
+              </p>
               {placeLine(stop) && <p className="truncate text-xs text-ink2">{placeLine(stop)}</p>}
               {compact && first && hidden > 0 && <p className="mt-1 text-xs text-muted">+{hidden} more stops</p>}
             </div>
+            {callable && stop.phone && (
+              <a href={`tel:${stop.phone}`} aria-label={`Call ${placeTitle(stop)}`} className="shrink-0 rounded-lg border border-line p-2 text-ink2 hover:text-ink">
+                <Phone className="h-4 w-4" />
+              </a>
+            )}
           </li>
         );
       })}
@@ -34,9 +42,10 @@ export function StopsRail({ order, compact = false }: { order: Order; compact?: 
   );
 }
 
-export function OrderCard({ order, footer }: { order: Order; footer?: React.ReactNode }) {
+export function OrderCard({ order, footer, hero = false }: { order: Order; footer?: React.ReactNode; hero?: boolean }) {
+  const pill = orderPill(order);
   return (
-    <div className="panel overflow-hidden">
+    <div className={`panel overflow-hidden ${hero ? 'border-accent/50 ring-1 ring-accent/30' : ''}`}>
       <Link to={`/orders/${order.id}`} className="block p-4 hover:bg-card/60">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -47,11 +56,11 @@ export function OrderCard({ order, footer }: { order: Order; footer?: React.Reac
             </p>
           </div>
           <div className="flex items-center gap-1.5">
-            <Badge tone={statusTone(order.status)}>{statusLabel(order.status)}</Badge>
+            <Badge tone={pill.tone}>{pill.label}</Badge>
             <ChevronRight className="h-4 w-4 text-muted" />
           </div>
         </div>
-        <StopsRail order={order} compact />
+        <StopsRail order={order} compact={!hero} />
       </Link>
       {footer && <div className="border-t border-line px-4 py-3">{footer}</div>}
     </div>

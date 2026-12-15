@@ -9,12 +9,16 @@ const build = buildInfo(process.cwd());
 // Requests a driver makes before they have their own token. Only these get the
 // server's API key, and the key is added here (and by nginx in production), so
 // it never reaches the browser bundle.
-const PRE_AUTH = /^\/api\/v1\/drivers\/(login-with-sms|verify-code|auth-config)(\?|$)/;
+const PRE_AUTH = /^\/api\/v1\/drivers\/(login-with-sms|verify-code|auth-config|signup\/request-code|signup)(\?|$)/;
+// Sign-up document photos are uploaded before the driver has a token. Opening files/base64 to
+// anyone is a real risk (free uploads into the organisation), so it stays off unless asked for.
+const PRE_AUTH_UPLOAD = /^\/api\/v1\/files\/base64(\?|$)/;
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const host = (env.FLEETBASE_HOST || 'https://api.silica.ke').replace(/\/+$/, '');
   const key = env.FLEETBASE_KEY || '';
+  const allowSignupUploads = env.ALLOW_SIGNUP_UPLOADS === 'true';
 
   return {
     define: {
@@ -31,7 +35,8 @@ export default defineConfig(({ mode }) => {
           rewrite: (path) => path.replace(/^\/api/, ''),
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq, req) => {
-              if (key && PRE_AUTH.test(req.url ?? '') && !req.headers.authorization) {
+              const url = req.url ?? '';
+              if (key && !req.headers.authorization && (PRE_AUTH.test(url) || (allowSignupUploads && PRE_AUTH_UPLOAD.test(url)))) {
                 proxyReq.setHeader('Authorization', `Bearer ${key}`);
               }
             });

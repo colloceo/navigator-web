@@ -1,84 +1,93 @@
-import React, { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { APIProvider, Map, Marker, useMap } from '@vis.gl/react-google-maps';
-import { config } from '../../utils/config';
+import { Maximize2 } from 'lucide-react';
 import { useAppearance } from '../../contexts/AppearanceContext';
 import { MAP_DARK_STYLE, MAP_LIGHT_STYLE } from '../../theme/mapStyle';
+import { config } from '../../utils/config';
 import { decodePolyline } from '../../utils/polyline';
+import type { LatLng } from '../../utils/route';
 
-type LatLng = { lat: number; lng: number };
-
-type OrderMapProps = {
-  /** Every stop in order: pickup, waypoints, dropoff. */
+type Props = {
+  /** Every stop in order: pickup, waypoints, drop-off. */
   stops: LatLng[];
+  /** Index of the stop the driver is heading to; earlier stops are drawn as done. */
+  currentStop?: number;
   driver?: LatLng | null;
+  /** Road geometry, when known. Otherwise stops are joined with straight lines. */
+  path?: LatLng[] | null;
   encodedPolyline?: string | null;
+  /** The map re-fits only when this changes, so it doesn't jump on every GPS fix. */
+  fitKey?: string;
   heightClass?: string;
 };
 
-function RouteOverlay({ points, isDark }: { points: LatLng[]; isDark: boolean }) {
+function Overlay({ points, fitPoints, fitKey, isDark }: { points: LatLng[]; fitPoints: LatLng[]; fitKey: string; isDark: boolean }) {
   const map = useMap();
+  const fitted = useRef<string | null>(null);
 
   useEffect(() => {
     if (!map || points.length < 2 || typeof google === 'undefined') return;
-
-    const casing = new google.maps.Polyline({
-      path: points,
-      geodesic: true,
-      strokeColor: isDark ? '#080B12' : '#FFFFFF',
-      strokeOpacity: 0.9,
-      strokeWeight: 7,
-      map,
-    });
-
-    const line = new google.maps.Polyline({
-      path: points,
-      geodesic: true,
-      strokeColor: isDark ? '#00E5FF' : '#0092A8',
-      strokeOpacity: 1,
-      strokeWeight: 4,
-      map,
-    });
-
-    const bounds = new google.maps.LatLngBounds();
-    points.forEach((p) => bounds.extend(p));
-    map.fitBounds(bounds, 48);
-
+    const casing = new google.maps.Polyline({ path: points, strokeColor: isDark ? '#080B12' : '#FFFFFF', strokeOpacity: 0.9, strokeWeight: 8, map });
+    const line = new google.maps.Polyline({ path: points, strokeColor: isDark ? '#00E5FF' : '#0092A8', strokeOpacity: 1, strokeWeight: 5, map });
     return () => {
       casing.setMap(null);
       line.setMap(null);
     };
   }, [map, points, isDark]);
 
+  useEffect(() => {
+    if (!map || fitted.current === fitKey || fitPoints.length === 0 || typeof google === 'undefined') return;
+    fitted.current = fitKey;
+    fit(map, fitPoints);
+  }, [map, fitKey, fitPoints]);
+
   return null;
 }
 
-export const OrderMap: React.FC<OrderMapProps> = ({
-  stops,
-  driver,
-  encodedPolyline,
-  heightClass = 'h-72 lg:h-full min-h-[320px]',
-}) => {
+function fit(map: google.maps.Map, pts: LatLng[]) {
+  if (pts.length === 1) {
+    map.setCenter(pts[0]);
+    map.setZoom(15);
+    return;
+  }
+  const bounds = new google.maps.LatLngBounds();
+  pts.forEach((p) => bounds.extend(p));
+  map.fitBounds(bounds, 56);
+}
+
+function FitButton({ points }: { points: LatLng[] }) {
+  const map = useMap();
+  if (!points.length) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => map && fit(map, points)}
+      aria-label="Show the whole route"
+      className="absolute right-3 top-3 z-10 rounded-lg border border-line bg-sheet p-2.5 text-ink shadow-md"
+    >
+      <Maximize2 className="h-4 w-4" />
+    </button>
+  );
+}
+
+export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72' }: Props) {
   const { isDark } = useAppearance();
   const apiKey = config('GOOGLE_MAPS_API_KEY', '') as string;
 
-  const polylinePoints = useMemo(() => {
-    if (!encodedPolyline) return [];
-    try {
-      return decodePolyline(encodedPolyline);
-    } catch {
-      return [];
+  const line = useMemo(() => {
+    if (path && path.length > 1) return path;
+    if (encodedPolyline) {
+      try {
+        return decodePolyline(encodedPolyline);
+      } catch {
+        /* fall through */
+      }
     }
-  }, [encodedPolyline]);
+    return stops;
+  }, [path, encodedPolyline, stops]);
 
-  const allPoints = useMemo(() => {
-    const pts: LatLng[] = [...polylinePoints];
-    // Without a road geometry, join the stops with straight lines so the order of stops is still clear.
-    if (!pts.length) pts.push(...stops);
-    if (driver) pts.push(driver);
-    return pts;
-  }, [polylinePoints, stops, driver]);
-
-  const defaultCenter: LatLng = stops[0] ?? driver ?? { lat: -1.286389, lng: 36.817223 };
+  const fitPoints = useMemo(() => [...stops, ...(driver ? [driver] : [])], [stops, driver]);
+  const key = fitKey ?? stops.map((s) => `${s.lat},${s.lng}`).join('|');
 
   if (!apiKey) {
     return (
@@ -89,25 +98,39 @@ export const OrderMap: React.FC<OrderMapProps> = ({
   }
 
   return (
-    <div className={`w-full ${heightClass} overflow-hidden`}>
+    <div className={`relative w-full ${heightClass} overflow-hidden`}>
       <APIProvider apiKey={apiKey}>
         <Map
           key={isDark ? 'dark' : 'light'}
-          defaultCenter={defaultCenter}
-          defaultZoom={12}
+          defaultCenter={stops[0] ?? driver ?? { lat: -1.286389, lng: 36.817223 }}
+          defaultZoom={13}
           styles={isDark ? MAP_DARK_STYLE : MAP_LIGHT_STYLE}
-          disableDefaultUI={true}
-          zoomControl={true}
+          disableDefaultUI
+          zoomControl
           gestureHandling="greedy"
-          className="w-full h-full"
+          className="h-full w-full"
         >
-          {allPoints.length >= 2 && <RouteOverlay points={allPoints} isDark={isDark} />}
+          <Overlay points={line} fitPoints={fitPoints} fitKey={key} isDark={isDark} />
           {stops.map((stop, i) => (
-            <Marker key={i} position={stop} title={i === 0 ? 'Pickup' : i === stops.length - 1 ? 'Drop-off' : `Stop ${i + 1}`} label={String(i + 1)} />
+            <Marker
+              key={i}
+              position={stop}
+              title={i === 0 ? 'Pickup' : i === stops.length - 1 ? 'Drop-off' : `Stop ${i + 1}`}
+              label={{ text: String(i + 1), color: '#ffffff', fontWeight: '700' }}
+              opacity={i < currentStop ? 0.45 : 1}
+            />
           ))}
-          {driver && <Marker position={driver} title="You" label="★" />}
+          {driver && typeof google !== 'undefined' && (
+            <Marker
+              position={driver}
+              title="You"
+              zIndex={999}
+              icon={{ path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: isDark ? '#00E5FF' : '#0092A8', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }}
+            />
+          )}
+          <FitButton points={fitPoints} />
         </Map>
       </APIProvider>
     </div>
   );
-};
+}

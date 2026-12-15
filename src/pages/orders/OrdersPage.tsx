@@ -1,7 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { format } from 'date-fns';
-import { Check, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
+import { Check, ChevronDown, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
 import { OrderCard } from '../../components/OrderCard';
 import { OnlineToggle } from '../../components/OnlineToggle';
@@ -9,64 +8,31 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useApi, useAuth } from '../../contexts/AuthContext';
-import { useResource } from '../../hooks/useResource';
-import { asList } from '../../services/api';
-import type { Order } from '../../types';
-import { isFinished } from '../../utils/orderStatus';
-
-type Tab = 'today' | 'active' | 'offers' | 'recent';
-
-const TABS: { key: Tab; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: 'active', label: 'Active' },
-  { key: 'offers', label: 'Offers' },
-  { key: 'recent', label: 'Recent' },
-];
-
-const EMPTY: Record<Tab, { title: string; text: string }> = {
-  today: { title: 'Nothing scheduled today', text: 'Orders dispatch assigns to you for today will show up here.' },
-  active: { title: 'No active orders', text: "When you're on a job it stays here until it's done." },
-  offers: { title: 'No offers nearby', text: 'Go online to get offers for jobs close to you.' },
-  recent: { title: 'No orders yet', text: 'Your last 30 orders will be listed here.' },
-};
-
-function uniqueById(orders: Order[]): Order[] {
-  const seen = new Set<string>();
-  return orders.filter((o) => (seen.has(o.id) ? false : (seen.add(o.id), true)));
-}
+import { useDriverOrders } from '../../hooks/useDriverOrders';
+import { useOfferActions } from '../../hooks/useOrderActions';
+import type { Driver, Order } from '../../types';
+import { isCurrentWork, isFinishedOrder, needsResponse, uniqueOrders } from '../../utils/orderGroups';
 
 export function OrdersPage() {
   const { driver } = useAuth();
-  const api = useApi();
-  const [tab, setTab] = useState<Tab>('today');
-  const driverId = driver?.id ?? '';
+  const { data, error, loading, reload, setData } = useDriverOrders({ includeRecent: true });
 
-  const load = useCallback(
-    async (signal: AbortSignal): Promise<Order[]> => {
-      const get = (query: Record<string, string | number | boolean>) =>
-        api<Order[]>('orders', { query: { sort: '-created_at', ...query }, signal }).then((r) => asList<Order>(r));
-      switch (tab) {
-        case 'today':
-          // The API matches `on` against the order's date, so it must be a plain yyyy-MM-dd.
-          return get({ driver_assigned: driverId, on: format(new Date(), 'yyyy-MM-dd'), limit: -1 });
-        case 'active': {
-          const [active, created] = await Promise.all([
-            get({ driver_assigned: driverId, active: true, limit: -1 }),
-            get({ driver_assigned: driverId, status: 'created', limit: -1 }),
-          ]);
-          return uniqueById([...active, ...created]).filter((o) => !isFinished(o));
-        }
-        case 'offers':
-          return get({ nearby: driverId, adhoc: 1, unassigned: 1, dispatched: 1, limit: -1 });
-        default:
-          return get({ driver_assigned: driverId, limit: 30 });
-      }
-    },
-    [api, tab, driverId]
-  );
+  const sections = useMemo(() => {
+    if (!data) return null;
+    const respond = uniqueOrders([...data.active.filter(needsResponse), ...data.nearby]);
+    const open = uniqueOrders([...data.active, ...data.today]).filter((o) => !isFinishedOrder(o) && !needsResponse(o));
+    const current = open.find(isCurrentWork) ?? null;
+    const upcoming = open.filter((o) => o.id !== current?.id);
+    const completedToday = data.today.filter((o) => o.status === 'completed');
+    const shown = new Set([current?.id, ...respond.map((o) => o.id), ...upcoming.map((o) => o.id), ...completedToday.map((o) => o.id)]);
+    const recent = data.recent.filter((o) => !shown.has(o.id));
+    return { current, respond, upcoming, completedToday, recent };
+  }, [data]);
 
-  const { data, error, loading, reload, setData } = useResource(load, [load], { pollMs: tab === 'offers' ? 20000 : 45000, enabled: !!driverId });
-  const orders = data ?? [];
+  const removeFromLists = (id: string) =>
+    setData((prev) => (prev ? { ...prev, active: prev.active.filter((o) => o.id !== id), nearby: prev.nearby.filter((o) => o.id !== id) } : prev));
+
+  const hasWork = !!sections && (!!sections.current || sections.respond.length > 0 || sections.upcoming.length > 0);
 
   return (
     <div>
@@ -83,77 +49,119 @@ export function OrdersPage() {
         <OnlineToggle compact />
       </div>
 
-      <div className="sticky top-0 z-10 bg-bg/95 px-4 pb-3 pt-3 backdrop-blur lg:px-8">
-        <div role="tablist" className="grid grid-cols-4 gap-1 rounded-xl bg-card p-1">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={tab === t.key}
-              onClick={() => setTab(t.key)}
-              className={`rounded-lg py-2 text-[13px] font-semibold transition-colors ${tab === t.key ? 'bg-raised text-ink shadow-sm' : 'text-muted hover:text-ink2'}`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-3 px-4 lg:px-8">
+      <div className="space-y-6 px-4 pt-4 lg:px-8">
         {error && <ErrorNote message={error} onRetry={() => reload()} />}
         {loading && !data ? (
           <LoadingSpinner label="Loading orders…" />
-        ) : orders.length === 0 && !error ? (
-          <EmptyState icon={<Inbox className="h-6 w-6" />} title={EMPTY[tab].title} description={EMPTY[tab].text} />
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {orders.map((order) => (
-              <OrderCard
-                key={order.id}
-                order={order}
-                footer={tab === 'offers' ? <OfferActions order={order} onDone={(id) => setData((list) => (list ?? []).filter((o) => o.id !== id))} /> : undefined}
-              />
-            ))}
-          </div>
+        ) : !sections ? null : (
+          <>
+            {sections.current && (
+              <Section title="Active now">
+                <OrderCard order={sections.current} hero />
+              </Section>
+            )}
+            {sections.respond.length > 0 && (
+              <Section title="Needs your response" count={sections.respond.length}>
+                {sections.respond.map((order) => (
+                  <OrderCard key={order.id} order={order} footer={<RespondButtons order={order} onDone={removeFromLists} />} />
+                ))}
+              </Section>
+            )}
+            {sections.upcoming.length > 0 && (
+              <Section title="Upcoming" count={sections.upcoming.length}>
+                {sections.upcoming.map((order) => (
+                  <OrderCard key={order.id} order={order} />
+                ))}
+              </Section>
+            )}
+            {!hasWork && <NoWork />}
+            {sections.completedToday.length > 0 && (
+              <Collapsible title="Completed today" count={sections.completedToday.length}>
+                {sections.completedToday.map((order) => (
+                  <OrderCard key={order.id} order={order} />
+                ))}
+              </Collapsible>
+            )}
+            {sections.recent.length > 0 && (
+              <Collapsible title="Recent" count={sections.recent.length}>
+                {sections.recent.map((order) => (
+                  <OrderCard key={order.id} order={order} />
+                ))}
+              </Collapsible>
+            )}
+          </>
         )}
       </div>
     </div>
   );
 }
 
-function OfferActions({ order, onDone }: { order: Order; onDone: (id: string) => void }) {
-  const { driver } = useAuth();
-  const api = useApi();
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
-  const [error, setError] = useState<string | null>(null);
+function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
+        {title}
+        {count ? <span className="rounded-full bg-card px-1.5 py-0.5 text-[10px] text-ink2">{count}</span> : null}
+      </h2>
+      <div className="grid gap-3 lg:grid-cols-2">{children}</div>
+    </section>
+  );
+}
 
-  const act = async (kind: 'accept' | 'decline') => {
-    setBusy(kind);
-    setError(null);
+function Collapsible({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section>
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mb-2.5 flex w-full items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
+        {title}
+        <span className="rounded-full bg-card px-1.5 py-0.5 text-[10px] text-ink2">{count}</span>
+        <ChevronDown className={`ml-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <div className="grid gap-3 lg:grid-cols-2">{children}</div>}
+    </section>
+  );
+}
+
+function NoWork() {
+  const { driver, updateDriver } = useAuth();
+  const api = useApi();
+  const [busy, setBusy] = useState(false);
+  const goOnline = async () => {
+    if (!driver) return;
+    setBusy(true);
     try {
-      if (kind === 'accept') {
-        // Accepting is starting the order with `assign`; a driver who loses the race is told by the server.
-        await api(`orders/${order.id}/start`, { method: 'POST', body: { assign: driver?.id } });
-        navigate(`/orders/${order.id}`);
-        return;
-      }
-      await api(`orders/${order.id}/decline`, { method: 'POST', body: {} });
-      onDone(order.id);
-    } catch (err) {
-      setError((err as Error).message);
+      const next = await api<Driver>(`drivers/${driver.id}/toggle-online`, { method: 'POST', body: { online: true } });
+      updateDriver(next?.id ? next : { ...driver, online: true });
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   };
+  return (
+    <EmptyState
+      icon={<Inbox className="h-6 w-6" />}
+      title="No work right now"
+      description={driver?.online ? 'New assignments and nearby offers will show up here.' : "You're offline. Go online to get offers for jobs close to you."}
+      action={
+        !driver?.online ? (
+          <button type="button" className="btn-primary" disabled={busy} onClick={goOnline}>
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />} Go online
+          </button>
+        ) : undefined
+      }
+    />
+  );
+}
 
+function RespondButtons({ order, onDone }: { order: Order; onDone: (id: string) => void }) {
+  const navigate = useNavigate();
+  const { accept, decline, busy, error } = useOfferActions(order);
   return (
     <div>
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn-quiet" disabled={!!busy} onClick={() => act('decline')}>
+        <button type="button" className="btn-quiet" disabled={!!busy} onClick={async () => (await decline()) && onDone(order.id)}>
           {busy === 'decline' ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Decline
         </button>
-        <button type="button" className="btn-primary" disabled={!!busy} onClick={() => act('accept')}>
+        <button type="button" className="btn-primary" disabled={!!busy} onClick={async () => (await accept()) && navigate(`/orders/${order.id}`)}>
           {busy === 'accept' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Accept
         </button>
       </div>

@@ -1,12 +1,13 @@
 import { useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { MessagesSquare } from 'lucide-react';
+import { MessagesSquare, Plus } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
 import { Avatar } from '../../components/ui/Avatar';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useApi, useAuth } from '../../contexts/AuthContext';
+import { useChannel } from '../../contexts/RealtimeContext';
 import { useResource } from '../../hooks/useResource';
 import { asList } from '../../services/api';
 import type { ChatChannel } from '../../types';
@@ -27,6 +28,7 @@ export function ChatListPage() {
   const { driver } = useAuth();
   const load = useCallback((signal: AbortSignal) => api('chat-channels', { query: { sort: '-created_at' }, signal }).then((r) => asList<ChatChannel>(r)), [api]);
   const { data, error, loading, reload } = useResource(load, [load], { pollMs: 15000 });
+  useChannel(driver?.user ? `user.${driver.user}` : null, () => void reload(true));
 
   const channels = [...(data ?? [])].sort((a, b) => {
     const ta = parseDate(a.last_message?.created_at ?? a.updated_at ?? a.created_at)?.getTime() ?? 0;
@@ -36,13 +38,29 @@ export function ChatListPage() {
 
   return (
     <div>
-      <PageHeader title="Chat" />
+      <PageHeader
+        title="Chat"
+        action={
+          <Link to="/chat/new" className="btn-primary">
+            <Plus className="h-4 w-4" /> New
+          </Link>
+        }
+      />
       <div className="px-4 lg:px-8">
         {error && <ErrorNote message={error} onRetry={() => reload()} />}
         {loading && !data ? (
           <LoadingSpinner label="Loading conversations…" />
         ) : channels.length === 0 && !error ? (
-          <EmptyState icon={<MessagesSquare className="h-6 w-6" />} title="No conversations yet" description="Chats with dispatch and customers about your orders appear here." />
+          <EmptyState
+            icon={<MessagesSquare className="h-6 w-6" />}
+            title="No conversations yet"
+            description="Chats with dispatch and customers about your orders appear here."
+            action={
+              <Link to="/chat/new" className="btn-quiet">
+                <Plus className="h-4 w-4" /> Start one
+              </Link>
+            }
+          />
         ) : (
           <ul className="panel divide-y divide-line overflow-hidden">
             {channels.map((channel) => {

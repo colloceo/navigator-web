@@ -105,3 +105,14 @@ export function mapsDirectionsUrl(place?: Place | null): string | null {
   const text = [place?.street1, place?.city].filter(Boolean).join(', ');
   return text ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(text)}` : null;
 }
+
+/** Index (into orderStops) of the stop the driver is heading to now, as the app picks it. */
+export function currentStopIndex(order: Order): number {
+  const stops = orderStops(order);
+  if (!stops.length) return 0;
+  const currentId = order.payload?.current_waypoint;
+  const byId = currentId ? stops.findIndex((s) => s.id === currentId) : -1;
+  if (byId >= 0) return byId;
+  const started = !!order.started || !['created', 'dispatched', 'pending'].includes(order.status);
+  return started ? stops.length - 1 : 0;
+}

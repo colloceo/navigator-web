@@ -13,9 +13,25 @@ export type Place = {
   status_code?: string | null;
 };
 
-export type Person = { id?: string; name?: string | null; phone?: string | null; email?: string | null; photo_url?: string | null };
+export type Person = { id?: string; user?: string | null; name?: string | null; phone?: string | null; email?: string | null; photo_url?: string | null; type?: string };
 
-export type Entity = { id?: string; name?: string | null; description?: string | null; sku?: string | null; photo_url?: string | null };
+export type Entity = {
+  id?: string;
+  internal_id?: string | null;
+  name?: string | null;
+  description?: string | null;
+  sku?: string | null;
+  type?: string | null;
+  photo_url?: string | null;
+  destination?: string | null;
+  length?: string | number | null;
+  width?: string | number | null;
+  height?: string | number | null;
+  dimensions_unit?: string | null;
+  weight?: string | number | null;
+  weight_unit?: string | null;
+  tracking_number?: { tracking_number?: string; status_code?: string; qr_code?: string; barcode?: string } | null;
+};
 
 export type Payload = {
   id?: string;
@@ -53,7 +69,16 @@ export type Order = {
   dispatched?: boolean;
   started?: boolean;
   scheduled_at?: string | null;
+  dispatched_at?: string | null;
+  started_at?: string | null;
   created_at?: string;
+  driver_assignment_status?: 'pending' | 'accepted' | 'declined' | string | null;
+  pod_method?: string | null;
+  pod_required?: boolean;
+  time?: number | null;
+  distance?: number | null;
+  custom_fields?: Record<string, unknown> | null;
+  files?: { id?: string; url?: string; original_filename?: string; content_type?: string }[];
   updated_at?: string;
   notes?: string | null;
   payload?: Payload | null;
@@ -88,6 +113,9 @@ export type Driver = {
   vehicle?: Vehicle | string | null;
   current_job?: string | null;
   company?: string;
+  company_name?: string | null;
+  today_earnings?: number | string | null;
+  currency?: string | null;
   location?: { type?: string; coordinates?: [number, number] } | null;
 };
 
@@ -100,7 +128,7 @@ export type ChatMessage = {
   sender?: string | ChatParticipant;
   content: string;
   created_at: string;
-  attachments?: unknown[];
+  attachments?: { id?: string; url?: string; original_filename?: string; content_type?: string }[];
 };
 
 export type ChatChannel = {
@@ -117,6 +145,8 @@ export type ChatChannel = {
 
 export type Issue = {
   id: string;
+  vehicle_name?: string | null;
+  location?: { coordinates?: [number, number] } | null;
   type?: string;
   category?: string;
   priority?: string;
@@ -127,6 +157,8 @@ export type Issue = {
 
 export type FuelReport = {
   id: string;
+  vehicle_name?: string | null;
+  location?: { coordinates?: [number, number] } | null;
   status?: string;
   odometer?: string | number;
   volume?: string | number;
@@ -136,3 +168,14 @@ export type FuelReport = {
   report?: string;
   created_at?: string;
 };
+
+export type Comment = {
+  id: string;
+  content: string;
+  author?: { name?: string; avatar_url?: string | null } | null;
+  editable?: boolean;
+  created_at?: string;
+  replies?: Comment[];
+};
+
+export type Proof = { id: string; remarks?: string | null; url?: string | null; raw_data?: string | null; type?: string; created_at?: string; file?: { url?: string } | null };

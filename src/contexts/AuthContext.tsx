@@ -6,19 +6,29 @@ import type { Driver } from '../types';
 export type LoginMethod = 'email' | 'phone';
 export type OtpChannel = 'sms' | 'email';
 
-type AuthConfig = { loginMethods: LoginMethod[] };
+export type AuthConfig = {
+  loginMethods: LoginMethod[];
+  selfSignup: { enabled: boolean; method: 'invite' | 'button'; requiresDocuments: boolean; requiredDocuments: string[] };
+};
 
 // What the server allows when it has no drivers/auth-config yet (same fallback as the phone app).
-const AUTH_CONFIG_FALLBACK: AuthConfig = { loginMethods: ['phone'] };
+const AUTH_CONFIG_FALLBACK: AuthConfig = {
+  loginMethods: ['phone'],
+  selfSignup: { enabled: false, method: 'invite', requiresDocuments: false, requiredDocuments: [] },
+};
 
 type AuthContextValue = {
   driver: Driver | null;
   token: string | null;
   isSignedIn: boolean;
   authConfig: AuthConfig;
+  /** False until the server's auth settings have been fetched (or the fetch failed). */
+  authConfigReady: boolean;
   /** Sends a one-time code. Resolves with the channel the server actually used. */
   requestCode: (identity: string) => Promise<OtpChannel>;
   verifyCode: (identity: string, code: string) => Promise<Driver>;
+  /** Starts a session from a driver record that carries a token (sign-in or sign-up). */
+  startSession: (driver: Driver) => void;
   reloadDriver: () => Promise<Driver | null>;
   updateDriver: (next: Driver) => void;
   signOut: () => void;
@@ -42,6 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => storage.getString(TOKEN_KEY));
   const [driver, setDriver] = useState<Driver | null>(() => storage.getMap<Driver>(DRIVER_KEY));
   const [authConfig, setAuthConfig] = useState<AuthConfig>(AUTH_CONFIG_FALLBACK);
+  const [authConfigReady, setAuthConfigReady] = useState(false);
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
@@ -59,12 +70,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    request<{ loginMethods?: LoginMethod[] }>('drivers/auth-config')
+    request<{ loginMethods?: LoginMethod[]; selfSignup?: Partial<AuthConfig['selfSignup']> }>('drivers/auth-config')
       .then((res) => {
         const methods = Array.isArray(res?.loginMethods) ? res.loginMethods.filter((m) => m === 'email' || m === 'phone') : [];
-        if (alive && methods.length) setAuthConfig({ loginMethods: methods });
+        if (!alive || !methods.length) return;
+        const signup = res?.selfSignup ?? {};
+        setAuthConfig({
+          loginMethods: methods,
+          selfSignup: {
+            enabled: !!signup.enabled,
+            method: signup.method === 'button' ? 'button' : 'invite',
+            requiresDocuments: !!signup.requiresDocuments,
+            requiredDocuments: Array.isArray(signup.requiredDocuments) ? signup.requiredDocuments : [],
+          },
+        });
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => alive && setAuthConfigReady(true));
     return () => {
       alive = false;
     };
@@ -92,13 +114,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         body: { identity: isEmail(value) ? value : normalizePhone(value), code: code.trim(), for: 'driver_login' },
       });
       if (!res?.id || !res.token) throw new Error('Could not verify that code.');
-      storage.setString(TOKEN_KEY, res.token);
-      setToken(res.token);
-      updateDriver(res);
+      startSession(res);
       return res;
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [updateDriver]
   );
+
+  function startSession(next: Driver) {
+    if (!next.token) return;
+    storage.setString(TOKEN_KEY, next.token);
+    setToken(next.token);
+    updateDriver(next);
+  }
 
   const reloadDriver = useCallback(async () => {
     const current = tokenRef.current;
@@ -115,13 +143,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       isSignedIn: !!token && !!driver,
       authConfig,
+      authConfigReady,
       requestCode,
       verifyCode,
+      startSession,
       reloadDriver,
       updateDriver,
       signOut,
     }),
-    [driver, token, authConfig, requestCode, verifyCode, reloadDriver, updateDriver, signOut]
+    [driver, token, authConfig, authConfigReady, requestCode, verifyCode, reloadDriver, updateDriver, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

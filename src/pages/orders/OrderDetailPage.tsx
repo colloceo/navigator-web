@@ -1,60 +1,120 @@
-import { useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, ChevronRight, Loader2, MessageSquareText, Navigation, Package, Phone, Play, RefreshCw, StickyNote } from 'lucide-react';
-import { OrderMap } from '../../components/maps/OrderMap';
-import { StopsRail } from '../../components/OrderCard';
-import { ProofCapture } from '../../components/ProofCapture';
-import { Avatar } from '../../components/ui/Avatar';
-import { Badge } from '../../components/ui/Badge';
-import { ErrorNote } from '../../components/ui/ErrorNote';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { Sheet } from '../../components/ui/Sheet';
-import { useApi, useAuth } from '../../contexts/AuthContext';
-import { useResource } from '../../hooks/useResource';
-import { asList } from '../../services/api';
-import type { Activity, Order, Place } from '../../types';
-import { dayLabel, mapsDirectionsUrl, money, orderNumber, orderStops, placeLatLng, placeLine, placeTitle } from '../../utils/format';
-import { isFinished, isOffer, statusLabel, statusTone } from '../../utils/orderStatus';
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  ChevronRight,
+  Clock,
+  FileText,
+  Loader2,
+  Mail,
+  MapPinned,
+  MessageSquareText,
+  MessagesSquare,
+  Navigation,
+  Package,
+  Phone,
+  Play,
+  RefreshCw,
+  StickyNote,
+} from "lucide-react";
+import { EntityDetails } from "../../components/EntityDetails";
+import { OrderMap } from "../../components/maps/OrderMap";
+import { StopsRail } from "../../components/OrderCard";
+import { ProofCapture } from "../../components/ProofCapture";
+import { Avatar } from "../../components/ui/Avatar";
+import { Badge } from "../../components/ui/Badge";
+import { ErrorNote } from "../../components/ui/ErrorNote";
+import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
+import { Sheet } from "../../components/ui/Sheet";
+import { useApi, useAuth } from "../../contexts/AuthContext";
+import { useFastLocation } from "../../contexts/LocationContext";
+import { useChannel } from "../../contexts/RealtimeContext";
+import { useOfferActions } from "../../hooks/useOrderActions";
+import { useOrderRoute } from "../../hooks/useOrderRoute";
+import { useResource } from "../../hooks/useResource";
+import { asList } from "../../services/api";
+import { customerChannelId } from "../../services/chat";
+import type { Activity, Entity, Order, Place } from "../../types";
+import {
+  dayLabel,
+  mapsDirectionsUrl,
+  money,
+  orderNumber,
+  orderStops,
+  placeLine,
+  placeTitle,
+  titleize,
+} from "../../utils/format";
+import {
+  isDispatched,
+  isFinishedOrder,
+  isInProgress,
+  needsResponse,
+  orderPill,
+} from "../../utils/orderGroups";
+import { formatDistance, formatDuration } from "../../utils/route";
 
-// Statuses dispatch or the store sets; a driver mid-job should not be offered them (same list as the phone app).
-const STORE_ONLY = ['canceled', 'order_canceled', 'preparing', 'accepted', 'created', 'dispatched', 'pickup_ready'];
+// Statuses dispatch or the store sets; a driver mid-job is not offered them (same list as the app).
+const STORE_ONLY = [
+  "canceled",
+  "order_canceled",
+  "preparing",
+  "accepted",
+  "created",
+  "dispatched",
+  "pickup_ready",
+];
 
 type Step =
-  | { kind: 'closed' }
-  | { kind: 'choose'; activities: Activity[] }
-  | { kind: 'proof'; activity: Activity }
-  | { kind: 'confirm-undispatched'; action: 'start' | 'advance' };
-
-function currentStop(order: Order): Place | null {
-  const stops = orderStops(order);
-  const currentId = order.payload?.current_waypoint;
-  const byId = currentId ? stops.find((s) => s.id === currentId) : null;
-  if (byId) return byId;
-  const started = !!order.started || !['created', 'dispatched'].includes(order.status);
-  return (started ? order.payload?.dropoff : order.payload?.pickup) ?? stops[0] ?? null;
-}
+  | { kind: "closed" }
+  | { kind: "choose"; activities: Activity[] }
+  | { kind: "proof"; activity: Activity }
+  | { kind: "confirm-undispatched"; action: "start" | "advance" }
+  | { kind: "change-stop" }
+  | { kind: "entity"; entity: Entity }
+  | { kind: "destination-changed"; from: Place; to: Place };
 
 export function OrderDetailPage() {
-  const { id = '' } = useParams();
+  const { id = "" } = useParams();
   const navigate = useNavigate();
   const api = useApi();
-  const { driver, reloadDriver } = useAuth();
+  const { driver, token, reloadDriver } = useAuth();
 
-  const load = useCallback((signal: AbortSignal) => api<Order>(`orders/${id}`, { signal }), [api, id]);
-  const { data: order, error, loading, reload, setData } = useResource(load, [load], { pollMs: 30000 });
+  const load = useCallback(
+    (signal: AbortSignal) => api<Order>(`orders/${id}`, { signal }),
+    [api, id],
+  );
+  const {
+    data: order,
+    error,
+    loading,
+    reload,
+    setData,
+  } = useResource(load, [load], { pollMs: 30000 });
+  // Live: reload when the server says the status moved.
+  useChannel(id ? `order.${id}` : null, (event) => {
+    const next = event?.data?.status;
+    if (!next || next !== order?.status) void reload(true);
+  });
 
-  const [step, setStep] = useState<Step>({ kind: 'closed' });
+  const route = useOrderRoute(order);
+  const inProgress = !!order && isInProgress(order) && !isFinishedOrder(order);
+  useFastLocation(inProgress && !!driver?.online);
+  const offer = useOfferActions(order ?? null);
+
+  const [step, setStep] = useState<Step>({ kind: "closed" });
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const close = () => setStep({ kind: "closed" });
 
-  const stops = useMemo(() => (order ? orderStops(order).map(placeLatLng).filter(Boolean) as { lat: number; lng: number }[] : []), [order]);
-  const driverPos = useMemo(() => {
-    const c = driver?.location?.coordinates;
-    return Array.isArray(c) && (c[0] || c[1]) ? { lat: Number(c[1]), lng: Number(c[0]) } : null;
-  }, [driver?.location]);
+  const stops = useMemo(() => (order ? orderStops(order) : []), [order]);
+  const destination = stops[route.currentStop] ?? null;
 
-  const run = async <T,>(label: string, fn: () => Promise<T>): Promise<T | undefined> => {
+  const run = async <T,>(
+    label: string,
+    fn: () => Promise<T>,
+  ): Promise<T | undefined> => {
     setBusy(label);
     setActionError(null);
     try {
@@ -73,45 +133,83 @@ export function OrderDetailPage() {
   };
 
   const nextActivities = async (o: Order): Promise<Activity[]> => {
-    const destination = currentStop(o);
-    const raw = await api(`orders/${o.id}/next-activity`, { query: { waypoint: destination?.id } });
-    const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' && 'code' in raw ? [raw] : asList<Activity>(raw);
-    return list.filter((a: Activity) => a && typeof a.code === 'string');
+    const raw = await api(`orders/${o.id}/next-activity`, {
+      query: { waypoint: stops[route.currentStop]?.id },
+    });
+    const list = Array.isArray(raw)
+      ? raw
+      : raw && typeof raw === "object" && "code" in raw
+        ? [raw]
+        : asList<Activity>(raw);
+    return list.filter((a: Activity) => a && typeof a.code === "string");
   };
 
   const sendActivity = async (activity: Activity, proofId?: string) => {
+    const before = destination;
     const updated = await run(activity.code, () =>
-      api<Order>(`orders/${id}/update-activity`, { method: 'POST', body: { activity, ...(proofId ? { proof: proofId } : {}) } })
+      api<Order>(`orders/${id}/update-activity`, {
+        method: "POST",
+        body: { activity, ...(proofId ? { proof: proofId } : {}) },
+      }),
     );
     if (updated === undefined) return;
     applyOrder(updated);
-    setStep({ kind: 'closed' });
-    setNotice(`Status updated: ${activity._resolved_status ?? activity.status ?? activity.code}`);
     reloadDriver().catch(() => undefined);
+    // A completing step can move the driver on to the next stop: say so, as the app does.
+    const after = updated?.id
+      ? orderStops(updated)[
+          Math.min(stopIndexOf(updated), orderStops(updated).length - 1)
+        ]
+      : null;
+    if (
+      activity.complete &&
+      updated?.status !== "completed" &&
+      before &&
+      after &&
+      before.id !== after.id
+    ) {
+      setStep({ kind: "destination-changed", from: before, to: after });
+    } else {
+      close();
+      setNotice(
+        `Status updated: ${activity._resolved_status ?? activity.status ?? activity.code}`,
+      );
+    }
   };
 
   const chooseActivity = (activity: Activity) => {
-    if (activity.require_pod) setStep({ kind: 'proof', activity });
+    if (activity.require_pod) setStep({ kind: "proof", activity });
     else void sendActivity(activity);
   };
 
   const startOrder = async (skipDispatch = false) => {
-    setBusy('start');
+    setBusy("start");
     setActionError(null);
     try {
-      const started = await api<Order>(`orders/${id}/start`, { method: 'POST', body: skipDispatch ? { skipDispatch: true } : {} });
+      const started = await api<Order>(`orders/${id}/start`, {
+        method: "POST",
+        body: skipDispatch ? { skipDispatch: true } : {},
+      });
       applyOrder(started);
-      setStep({ kind: 'closed' });
+      close();
       // As in the app: if the first step needs no input, take it straight away.
-      const next = await nextActivities(started?.id ? started : (order as Order)).catch(() => []);
+      const next = await nextActivities(
+        started?.id ? started : (order as Order),
+      ).catch(() => []);
       const only = next.length === 1 ? next[0] : null;
-      if (only && only.code !== 'dispatched' && !only.require_pod) {
-        applyOrder(await api<Order>(`orders/${id}/update-activity`, { method: 'POST', body: { activity: only } }));
+      if (only && only.code !== "dispatched" && !only.require_pod) {
+        applyOrder(
+          await api<Order>(`orders/${id}/update-activity`, {
+            method: "POST",
+            body: { activity: only },
+          }),
+        );
       }
-      setNotice('Order started.');
+      setNotice("Order started.");
     } catch (err) {
-      const message = (err as Error).message ?? '';
-      if (message.startsWith('Order has not been dispatched')) setStep({ kind: 'confirm-undispatched', action: 'start' });
+      const message = (err as Error).message ?? "";
+      if (message.startsWith("Order has not been dispatched"))
+        setStep({ kind: "confirm-undispatched", action: "start" });
       else setActionError(message);
     } finally {
       setBusy(null);
@@ -120,101 +218,233 @@ export function OrderDetailPage() {
 
   const openStatusUpdate = async () => {
     if (!order) return;
-    const list = await run('next', () => nextActivities(order));
+    const list = await run("next", () => nextActivities(order));
     if (!list) return;
-    if (list.some((a) => a.code === 'dispatched')) {
-      setStep({ kind: 'confirm-undispatched', action: 'advance' });
+    if (list.some((a) => a.code === "dispatched")) {
+      setStep({ kind: "confirm-undispatched", action: "advance" });
       return;
     }
-    const steps = order.status !== 'created' ? list.filter((a) => !STORE_ONLY.includes(a.code)) : list;
+    const steps = isInProgress(order)
+      ? list.filter((a) => !STORE_ONLY.includes(a.code))
+      : list;
     if (!steps.length) {
-      setNotice("No status updates right now. Contact dispatch if something's wrong.");
+      setNotice(
+        "No status updates right now. Contact dispatch if something's wrong.",
+      );
       return;
     }
-    setStep({ kind: 'choose', activities: steps });
+    setStep({ kind: "choose", activities: steps });
   };
 
   const advanceUndispatched = async () => {
-    const updated = await run('advance', () => api<Order>(`orders/${id}/update-activity`, { method: 'POST', body: { skipDispatch: true } }));
+    const updated = await run("advance", () =>
+      api<Order>(`orders/${id}/update-activity`, {
+        method: "POST",
+        body: { skipDispatch: true },
+      }),
+    );
     if (updated !== undefined) {
       applyOrder(updated);
-      setStep({ kind: 'closed' });
+      close();
     }
   };
 
-  const accept = async () => {
-    const started = await run('accept', () => api<Order>(`orders/${id}/start`, { method: 'POST', body: { assign: driver?.id } }));
-    if (started !== undefined) {
-      applyOrder(started);
-      setNotice('Order accepted.');
+  const setDestination = async (stop: Place) => {
+    if (!stop.id) return;
+    const updated = await run(`stop-${stop.id}`, () =>
+      api<Order>(`orders/${id}/set-destination/${stop.id}`, {
+        method: "POST",
+        body: {},
+      }),
+    );
+    if (updated !== undefined) {
+      applyOrder(updated);
+      close();
+      setNotice(`Now heading to ${placeTitle(stop)}.`);
     }
   };
 
-  const decline = async () => {
-    const ok = await run('decline', () => api(`orders/${id}/decline`, { method: 'POST', body: {} }));
-    if (ok !== undefined) navigate('/orders', { replace: true });
+  const openCustomerChat = async () => {
+    if (!order || !driver) return;
+    const channel = await run("chat", () =>
+      customerChannelId(token, order, driver),
+    );
+    if (channel) navigate(`/chat/${channel}`);
   };
 
-  if (loading && !order) return <LoadingSpinner label="Loading order…" className="min-h-[60dvh]" />;
+  if (loading && !order)
+    return <LoadingSpinner label="Loading order…" className="min-h-[60dvh]" />;
   if (!order) {
     return (
       <div className="space-y-4 p-4">
-        <BackLink />
-        <ErrorNote message={error ?? 'Order not found.'} onRetry={() => reload()} />
+        <BackButton />
+        <ErrorNote
+          message={error ?? "Order not found."}
+          onRetry={() => reload()}
+        />
       </div>
     );
   }
 
-  const offer = isOffer(order, driver?.id);
-  const finished = isFinished(order);
-  const notStarted = !order.started && ['created', 'dispatched'].includes(order.status);
-  const destination = currentStop(order);
+  const pill = orderPill(order);
+  const respond = needsResponse(order);
+  const finished = isFinishedOrder(order);
+  const notStarted = !isInProgress(order) && !finished;
   const directions = mapsDirectionsUrl(destination);
   const customer = order.customer;
   const entities = order.payload?.entities ?? [];
-  const cod = order.payload?.cod_amount ? money(order.payload.cod_amount, order.payload.cod_currency) : '';
+  const cod = order.payload?.cod_amount
+    ? money(order.payload.cod_amount, order.payload.cod_currency)
+    : "";
+  const canChangeStop =
+    (order.payload?.waypoints?.length ?? 0) > 1 &&
+    (isDispatched(order) || isInProgress(order)) &&
+    !finished;
+
+  const details: [string, string | null | undefined][] = [
+    ["Tracking number", order.tracking_number?.tracking_number],
+    ["Internal ID", order.internal_id],
+    ["Type", order.type ? titleize(order.type) : null],
+    [
+      "Proof of delivery",
+      order.pod_method
+        ? titleize(order.pod_method)
+        : order.pod_required
+          ? "Required"
+          : null,
+    ],
+    ["Scheduled", dayLabel(order.scheduled_at)],
+    ["Dispatched", dayLabel(order.dispatched_at)],
+    ["Created", dayLabel(order.created_at)],
+    ...Object.entries(order.custom_fields ?? {}).map(
+      ([k, v]) =>
+        [titleize(k), v == null ? null : String(v)] as [string, string | null],
+    ),
+  ];
+
+  // Items grouped by the stop they go to, as in the app.
+  const itemGroups = groupEntities(entities, stops);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col lg:min-h-0">
-      <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static lg:mt-6 lg:rounded-t-xl lg:border lg:px-3">
-        <BackLink />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-mono text-sm font-semibold text-ink">{orderNumber(order)}</p>
-          <p className="text-xs text-muted">{dayLabel(order.scheduled_at || order.created_at)}</p>
-        </div>
-        <Badge tone={statusTone(order.status)}>{statusLabel(order.status)}</Badge>
-        <button type="button" onClick={() => reload()} aria-label="Refresh" className="rounded-lg p-2 text-ink2 hover:text-ink">
-          <RefreshCw className={`h-[18px] w-[18px] ${loading ? 'animate-spin' : ''}`} />
-        </button>
-      </header>
+    <div className="flex min-h-[100dvh] flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:p-8">
+      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line">
+        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static">
+          <BackButton />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-sm font-semibold text-ink">
+              {orderNumber(order)}
+            </p>
+            <p className="text-xs text-muted">
+              {dayLabel(order.scheduled_at || order.created_at)}
+            </p>
+          </div>
+          <Badge tone={pill.tone}>{pill.label}</Badge>
+          <button
+            type="button"
+            onClick={() => reload()}
+            aria-label="Refresh"
+            className="rounded-lg p-2 text-ink2 hover:text-ink"
+          >
+            <RefreshCw
+              className={`h-[18px] w-[18px] ${loading ? "animate-spin" : ""}`}
+            />
+          </button>
+        </header>
+        <OrderMap
+          stops={route.stops}
+          currentStop={route.currentStop}
+          driver={route.driver}
+          path={route.path}
+          fitKey={`${order.id}:${route.currentStop}`}
+          heightClass="h-[34dvh] min-h-[220px] lg:h-[calc(100%-57px)]"
+        />
+      </div>
 
-      <OrderMap stops={stops} driver={driverPos} heightClass="h-[34dvh] min-h-[220px] lg:h-80" />
-
-      <div className="flex-1 space-y-3 p-4 pb-32 lg:px-0">
+      <div className="flex-1 space-y-3 p-4 pb-32 lg:p-0 lg:pb-0">
         {notice && (
-          <div role="status" className="flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok">
+          <div
+            role="status"
+            className="flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok"
+          >
             {notice}
-            <button type="button" className="text-xs font-semibold" onClick={() => setNotice(null)}>
+            <button
+              type="button"
+              className="text-xs font-semibold"
+              onClick={() => setNotice(null)}
+            >
               OK
             </button>
           </div>
         )}
-        {actionError && <ErrorNote message={actionError} />}
+        {(actionError || offer.error) && step.kind === "closed" && (
+          <ErrorNote message={(actionError ?? offer.error)!} />
+        )}
 
         {!finished && destination && (
           <section className="panel p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{notStarted || offer ? 'Pick up at' : 'Heading to'}</p>
-            <p className="mt-1 text-lg font-bold leading-snug text-ink">{placeTitle(destination)}</p>
-            {placeLine(destination) && <p className="text-sm text-ink2">{placeLine(destination)}</p>}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                {notStarted || respond
+                  ? "Pick up at"
+                  : `Stop ${route.currentStop + 1} of ${stops.length}`}
+              </p>
+              {canChangeStop && (
+                <button
+                  type="button"
+                  className="text-xs font-semibold text-accent"
+                  onClick={() => setStep({ kind: "change-stop" })}
+                >
+                  Change stop
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-lg font-bold leading-snug text-ink">
+              {placeTitle(destination)}
+            </p>
+            {placeLine(destination) && (
+              <p className="text-sm text-ink2">{placeLine(destination)}</p>
+            )}
+            {inProgress && (
+              <>
+                <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                  <MiniStat
+                    label="ETA"
+                    value={formatDuration(route.etaSeconds)}
+                  />
+                  <MiniStat
+                    label="Left"
+                    value={formatDistance(route.distanceRemaining)}
+                  />
+                  <MiniStat label="Done" value={`${route.progress}%`} />
+                </dl>
+                <div
+                  className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-card"
+                  aria-hidden="true"
+                >
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${route.progress}%` }}
+                  />
+                </div>
+              </>
+            )}
             <div className="mt-3 flex gap-2">
               {directions && (
-                <a href={directions} target="_blank" rel="noreferrer" className="btn-quiet flex-1">
-                  <Navigation className="h-4 w-4" /> Directions
+                <a
+                  href={directions}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-quiet flex-1"
+                >
+                  <Navigation className="h-4 w-4" /> Navigate
                 </a>
               )}
               {destination.phone && (
-                <a href={`tel:${destination.phone}`} className="btn-quiet flex-1">
-                  <Phone className="h-4 w-4" /> Call
+                <a
+                  href={`tel:${destination.phone}`}
+                  className="btn-quiet flex-1"
+                >
+                  <Phone className="h-4 w-4" /> Call stop
                 </a>
               )}
             </div>
@@ -223,88 +453,221 @@ export function OrderDetailPage() {
 
         <section className="panel p-4">
           <h2 className="mb-3 text-sm font-bold text-ink">Route</h2>
-          <StopsRail order={order} />
+          <StopsRail
+            order={order}
+            current={finished ? -1 : route.currentStop}
+            callable
+          />
         </section>
 
         {customer?.name && (
-          <section className="panel flex items-center gap-3 p-4">
-            <Avatar name={customer.name} src={customer.photo_url} />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs text-muted">Customer</p>
-              <p className="truncate text-sm font-semibold text-ink">{customer.name}</p>
+          <section className="panel p-4">
+            <div className="flex items-center gap-3">
+              <Avatar name={customer.name} src={customer.photo_url} />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs text-muted">Customer</p>
+                <p className="truncate text-sm font-semibold text-ink">
+                  {customer.name}
+                </p>
+              </div>
             </div>
-            {customer.phone && (
-              <a href={`tel:${customer.phone}`} aria-label={`Call ${customer.name}`} className="rounded-lg border border-line p-2.5 text-ink2 hover:text-ink">
-                <Phone className="h-4 w-4" />
-              </a>
-            )}
-            <Link to="/chat" aria-label="Open chat" className="rounded-lg border border-line p-2.5 text-ink2 hover:text-ink">
-              <MessageSquareText className="h-4 w-4" />
-            </Link>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <ContactButton
+                href={customer.phone ? `tel:${customer.phone}` : undefined}
+                icon={<Phone className="h-4 w-4" />}
+                label="Call"
+              />
+              <ContactButton
+                href={customer.email ? `mailto:${customer.email}` : undefined}
+                icon={<Mail className="h-4 w-4" />}
+                label="Email"
+              />
+              <button
+                type="button"
+                className="btn-quiet px-2"
+                onClick={openCustomerChat}
+                disabled={busy === "chat"}
+              >
+                {busy === "chat" ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MessageSquareText className="h-4 w-4" />
+                )}{" "}
+                Chat
+              </button>
+            </div>
           </section>
         )}
 
-        {(cod || entities.length > 0 || order.notes) && (
-          <section className="panel divide-y divide-line">
-            {cod && (
-              <div className="flex items-center gap-3 p-4">
-                <Banknote className="h-5 w-5 text-warn" />
-                <div className="flex-1">
-                  <p className="text-xs text-muted">Collect on delivery</p>
-                  <p className="text-sm font-bold text-ink">{cod}</p>
-                </div>
-              </div>
-            )}
-            {entities.length > 0 && (
-              <div className="p-4">
-                <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
-                  <Package className="h-3.5 w-3.5" /> {entities.length} item{entities.length === 1 ? '' : 's'}
-                </p>
-                <ul className="space-y-1.5">
-                  {entities.map((e, i) => (
-                    <li key={e.id ?? i} className="text-sm text-ink">
-                      {e.name || 'Item'}
-                      {e.description && <span className="text-ink2"> · {e.description}</span>}
+        {cod && (
+          <section className="panel flex items-center gap-3 p-4">
+            <div className="flex-1">
+              <p className="text-xs text-muted">Collect on delivery</p>
+              <p className="text-sm font-bold text-ink">{cod}</p>
+            </div>
+          </section>
+        )}
+
+        {entities.length > 0 && (
+          <section className="panel p-4">
+            <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-ink">
+              <Package className="h-4 w-4 text-accent" /> {entities.length} item
+              {entities.length === 1 ? "" : "s"}
+            </h2>
+            {itemGroups.map(({ stop, items }) => (
+              <div key={stop?.id ?? "any"} className="mt-2">
+                {itemGroups.length > 1 && (
+                  <p className="mb-1 text-xs font-semibold text-muted">
+                    {stop ? `To ${placeTitle(stop)}` : "Other items"}
+                  </p>
+                )}
+                <ul className="divide-y divide-line rounded-lg border border-line">
+                  {items.map((e, i) => (
+                    <li key={e.id ?? i}>
+                      <button
+                        type="button"
+                        onClick={() => setStep({ kind: "entity", entity: e })}
+                        className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-card"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-ink">
+                            {e.name || "Item"}
+                          </p>
+                          {(e.description || e.sku) && (
+                            <p className="truncate text-xs text-ink2">
+                              {e.description || e.sku}
+                            </p>
+                          )}
+                        </div>
+                        <ChevronRight className="h-4 w-4 text-muted" />
+                      </button>
                     </li>
                   ))}
                 </ul>
               </div>
-            )}
-            {order.notes && (
-              <div className="flex gap-3 p-4">
-                <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-                <p className="whitespace-pre-line text-sm text-ink">{order.notes}</p>
-              </div>
-            )}
+            ))}
           </section>
+        )}
+
+        {order.notes && (
+          <section className="panel flex gap-3 p-4">
+            <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
+            <p className="whitespace-pre-line text-sm text-ink">
+              {order.notes}
+            </p>
+          </section>
+        )}
+
+        <section className="panel">
+          <h2 className="px-4 pt-4 text-sm font-bold text-ink">Details</h2>
+          <dl className="divide-y divide-line px-4 pb-1 pt-2">
+            {details
+              .filter(([, v]) => v)
+              .map(([label, value]) => (
+                <div
+                  key={label}
+                  className="flex justify-between gap-4 py-2.5 text-sm"
+                >
+                  <dt className="text-muted">{label}</dt>
+                  <dd className="min-w-0 break-words text-right font-medium text-ink">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        </section>
+
+        <nav
+          className="panel divide-y divide-line"
+          aria-label="More about this order"
+        >
+          <MoreLink
+            to={`/orders/${order.id}/timeline`}
+            icon={<Clock className="h-4 w-4" />}
+            label="Timeline"
+          />
+          <MoreLink
+            to={`/orders/${order.id}/documents`}
+            icon={<FileText className="h-4 w-4" />}
+            label="Documents & proof of delivery"
+          />
+          <MoreLink
+            to={`/orders/${order.id}/comments`}
+            icon={<MessagesSquare className="h-4 w-4" />}
+            label="Comments"
+          />
+        </nav>
+        {!finished && (
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-4 lg:rounded-2xl lg:border">
+            {respond ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  className="btn-quiet py-3"
+                  disabled={!!offer.busy}
+                  onClick={async () =>
+                    (await offer.decline()) &&
+                    navigate("/orders", { replace: true })
+                  }
+                >
+                  {offer.busy === "decline" && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}{" "}
+                  Decline
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary py-3"
+                  disabled={!!offer.busy}
+                  onClick={async () => {
+                    const res = await offer.accept();
+                    if (res) {
+                      applyOrder(typeof res === "object" ? res : null);
+                      setNotice("Order accepted.");
+                    }
+                  }}
+                >
+                  {offer.busy === "accept" && (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  )}{" "}
+                  Accept
+                </button>
+              </div>
+            ) : notStarted ? (
+              <button
+                type="button"
+                className="btn-primary w-full py-3.5 text-[15px]"
+                disabled={!!busy}
+                onClick={() => startOrder()}
+              >
+                {busy === "start" ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <Play className="h-5 w-5" />
+                )}{" "}
+                Start order
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary w-full py-3.5 text-[15px]"
+                disabled={!!busy}
+                onClick={openStatusUpdate}
+              >
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : null}{" "}
+                Update status
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {!finished && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:rounded-b-xl lg:border">
-          {offer ? (
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" className="btn-quiet py-3" disabled={!!busy} onClick={decline}>
-                {busy === 'decline' && <Loader2 className="h-4 w-4 animate-spin" />} Decline
-              </button>
-              <button type="button" className="btn-primary py-3" disabled={!!busy} onClick={accept}>
-                {busy === 'accept' && <Loader2 className="h-4 w-4 animate-spin" />} Accept job
-              </button>
-            </div>
-          ) : notStarted ? (
-            <button type="button" className="btn-primary w-full py-3.5 text-[15px]" disabled={!!busy} onClick={() => startOrder()}>
-              {busy === 'start' ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />} Start order
-            </button>
-          ) : (
-            <button type="button" className="btn-primary w-full py-3.5 text-[15px]" disabled={!!busy} onClick={openStatusUpdate}>
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : null} Update status
-            </button>
-          )}
-        </div>
-      )}
-
-      <Sheet open={step.kind === 'choose'} title="Update status" onClose={() => setStep({ kind: 'closed' })}>
-        {step.kind === 'choose' && (
+      <Sheet
+        open={step.kind === "choose"}
+        title="Update status"
+        onClose={close}
+      >
+        {step.kind === "choose" && (
           <ul className="space-y-2">
             {step.activities.map((a) => (
               <li key={a.code}>
@@ -315,63 +678,265 @@ export function OrderDetailPage() {
                   className="flex w-full items-center gap-3 rounded-xl border border-line bg-raised p-4 text-left hover:border-accent"
                 >
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-ink">{a._resolved_status ?? a.status ?? a.code}</p>
-                    {(a._resolved_details ?? a.details) && <p className="mt-0.5 text-sm text-ink2">{a._resolved_details ?? a.details}</p>}
-                    {a.require_pod && <p className="mt-1 text-xs font-semibold text-accent">Needs proof of delivery</p>}
+                    <p className="font-semibold text-ink">
+                      {a._resolved_status ?? a.status ?? a.code}
+                    </p>
+                    {(a._resolved_details ?? a.details) && (
+                      <p className="mt-0.5 text-sm text-ink2">
+                        {a._resolved_details ?? a.details}
+                      </p>
+                    )}
+                    {a.require_pod && (
+                      <p className="mt-1 text-xs font-semibold text-accent">
+                        Needs proof of delivery
+                      </p>
+                    )}
                   </div>
-                  {busy === a.code ? <Loader2 className="h-5 w-5 animate-spin text-accent" /> : <ChevronRight className="h-5 w-5 text-muted" />}
+                  {busy === a.code ? (
+                    <Loader2 className="h-5 w-5 animate-spin text-accent" />
+                  ) : (
+                    <ChevronRight className="h-5 w-5 text-muted" />
+                  )}
                 </button>
               </li>
             ))}
           </ul>
         )}
-        {actionError && step.kind === 'choose' && (
-          <div className="mt-3">
-            <ErrorNote message={actionError} />
-          </div>
-        )}
+        {actionError && <SheetError message={actionError} />}
       </Sheet>
 
-      <Sheet open={step.kind === 'proof'} title="Proof of delivery" onClose={() => setStep({ kind: 'closed' })}>
-        {step.kind === 'proof' && (
+      <Sheet
+        open={step.kind === "proof"}
+        title="Proof of delivery"
+        onClose={close}
+      >
+        {step.kind === "proof" && (
           <>
-            <ProofCapture orderId={order.id} activity={step.activity} onCaptured={(proofId) => sendActivity(step.activity, proofId)} />
-            {busy === step.activity.code && <LoadingSpinner label="Updating status…" className="py-4" />}
-            {actionError && (
-              <div className="mt-3">
-                <ErrorNote message={actionError} />
-              </div>
+            <ProofCapture
+              orderId={order.id}
+              activity={step.activity}
+              onCaptured={(proofId) => sendActivity(step.activity, proofId)}
+            />
+            {busy === step.activity.code && (
+              <LoadingSpinner label="Updating status…" className="py-4" />
             )}
+            {actionError && <SheetError message={actionError} />}
           </>
         )}
       </Sheet>
 
-      <Sheet open={step.kind === 'confirm-undispatched'} title="Not dispatched yet" onClose={() => setStep({ kind: 'closed' })}>
-        <p className="text-sm text-ink2">Dispatch hasn't sent this order out yet. Only continue if dispatch told you to.</p>
+      <Sheet
+        open={step.kind === "confirm-undispatched"}
+        title="Not dispatched yet"
+        onClose={close}
+      >
+        <p className="text-sm text-ink2">
+          Dispatch hasn't sent this order out yet. Only continue if dispatch
+          told you to.
+        </p>
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button type="button" className="btn-quiet" onClick={() => setStep({ kind: 'closed' })}>
+          <button type="button" className="btn-quiet" onClick={close}>
             Cancel
           </button>
           <button
             type="button"
             className="btn-primary"
             disabled={!!busy}
-            onClick={() => (step.kind === 'confirm-undispatched' && step.action === 'start' ? startOrder(true) : advanceUndispatched())}
+            onClick={() =>
+              step.kind === "confirm-undispatched" && step.action === "start"
+                ? startOrder(true)
+                : advanceUndispatched()
+            }
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />} Continue
           </button>
         </div>
       </Sheet>
+
+      <Sheet
+        open={step.kind === "change-stop"}
+        title="Change current stop"
+        onClose={close}
+      >
+        <p className="mb-3 text-sm text-ink2">
+          Pick the stop you're going to next.
+        </p>
+        <ul className="space-y-2">
+          {stops.map((stop, i) => (
+            <li key={stop.id ?? i}>
+              <button
+                type="button"
+                disabled={!!busy || !stop.id || i === route.currentStop}
+                onClick={() => setDestination(stop)}
+                className={`flex w-full items-center gap-3 rounded-xl border p-3.5 text-left ${i === route.currentStop ? "border-accent bg-accent/10" : "border-line bg-raised hover:border-accent"}`}
+              >
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-card text-xs font-bold text-ink">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-ink">
+                    {placeTitle(stop)}
+                  </p>
+                  {placeLine(stop) && (
+                    <p className="truncate text-xs text-ink2">
+                      {placeLine(stop)}
+                    </p>
+                  )}
+                </div>
+                {busy === `stop-${stop.id}` && (
+                  <Loader2 className="h-4 w-4 animate-spin text-accent" />
+                )}
+                {i === route.currentStop && (
+                  <span className="text-xs font-semibold text-accent">
+                    Current
+                  </span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+        {actionError && <SheetError message={actionError} />}
+      </Sheet>
+
+      <Sheet open={step.kind === "entity"} title="Item" onClose={close}>
+        {step.kind === "entity" && <EntityDetails entity={step.entity} />}
+      </Sheet>
+
+      <Sheet
+        open={step.kind === "destination-changed"}
+        title="Next stop"
+        onClose={close}
+      >
+        {step.kind === "destination-changed" && (
+          <div>
+            <MapPinned className="h-8 w-8 text-accent" aria-hidden="true" />
+            <p className="mt-3 text-sm text-ink2">
+              <span className="font-semibold text-ink">
+                {placeTitle(step.from)}
+              </span>{" "}
+              is done. You're now heading to:
+            </p>
+            <p className="mt-2 text-lg font-bold text-ink">
+              {placeTitle(step.to)}
+            </p>
+            {placeLine(step.to) && (
+              <p className="text-sm text-ink2">{placeLine(step.to)}</p>
+            )}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" className="btn-quiet" onClick={close}>
+                OK
+              </button>
+              {mapsDirectionsUrl(step.to) && (
+                <a
+                  href={mapsDirectionsUrl(step.to)!}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-primary"
+                  onClick={close}
+                >
+                  <Navigation className="h-4 w-4" /> Navigate
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }
 
-function BackLink() {
+function stopIndexOf(order: Order): number {
+  const stops = orderStops(order);
+  const id = order.payload?.current_waypoint;
+  const i = id ? stops.findIndex((s) => s.id === id) : -1;
+  return i >= 0 ? i : stops.length - 1;
+}
+
+function groupEntities(
+  entities: Entity[],
+  stops: Place[],
+): { stop: Place | null; items: Entity[] }[] {
+  const groups = new Map<string, { stop: Place | null; items: Entity[] }>();
+  for (const e of entities) {
+    const stop = stops.find((s) => s.id && s.id === e.destination) ?? null;
+    const key = stop?.id ?? "any";
+    if (!groups.has(key)) groups.set(key, { stop, items: [] });
+    groups.get(key)!.items.push(e);
+  }
+  return [...groups.values()];
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg bg-card px-2 py-2">
+      <dt className="text-[11px] text-muted">{label}</dt>
+      <dd className="text-sm font-bold text-ink">{value}</dd>
+    </div>
+  );
+}
+
+function ContactButton({
+  href,
+  icon,
+  label,
+}: {
+  href?: string;
+  icon: ReactNode;
+  label: string;
+}) {
+  if (!href)
+    return (
+      <span
+        className="btn-quiet cursor-not-allowed px-2 opacity-40"
+        aria-disabled="true"
+      >
+        {icon} {label}
+      </span>
+    );
+  return (
+    <a href={href} className="btn-quiet px-2">
+      {icon} {label}
+    </a>
+  );
+}
+
+function MoreLink({
+  to,
+  icon,
+  label,
+}: {
+  to: string;
+  icon: ReactNode;
+  label: string;
+}) {
+  return (
+    <Link
+      to={to}
+      className="flex items-center gap-3 px-4 py-3.5 text-sm font-medium text-ink hover:bg-card/60"
+    >
+      <span className="text-accent">{icon}</span>
+      <span className="flex-1">{label}</span>
+      <ChevronRight className="h-4 w-4 text-muted" />
+    </Link>
+  );
+}
+
+function SheetError({ message }: { message: string }) {
+  return (
+    <div className="mt-3">
+      <ErrorNote message={message} />
+    </div>
+  );
+}
+
+function BackButton() {
   const navigate = useNavigate();
   return (
     <button
       type="button"
-      onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/orders'))}
+      onClick={() =>
+        window.history.length > 1 ? navigate(-1) : navigate("/orders")
+      }
       aria-label="Back"
       className="rounded-lg p-2 text-ink2 hover:text-ink"
     >

@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardList, MessagesSquare, Package, UserRound } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
@@ -7,6 +7,7 @@ import { InstallBanner } from './InstallBanner';
 import { OnlineToggle } from '../OnlineToggle';
 
 const TABS = [
+  { to: '/dashboard', label: 'Dash', icon: LayoutDashboard },
   { to: '/orders', label: 'Orders', icon: Package },
   { to: '/reports', label: 'Reports', icon: ClipboardList },
   { to: '/chat', label: 'Chat', icon: MessagesSquare },
@@ -17,7 +18,7 @@ export function AppShell() {
   const { driver } = useAuth();
   const location = useLocation();
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
-  const immersive = /^\/(orders|chat)\/[^/]+/.test(location.pathname);
+  const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
 
   return (
     <div className="flex min-h-[100dvh] bg-bg">
@@ -39,7 +40,7 @@ export function AppShell() {
               }
             >
               <Icon className="h-[18px] w-[18px]" />
-              {label}
+              {label === 'Dash' ? 'Dashboard' : label}
             </NavLink>
           ))}
         </nav>
@@ -64,7 +65,7 @@ export function AppShell() {
 
       {!immersive && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="grid grid-cols-4">
+          <div className="grid grid-cols-5">
             {TABS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

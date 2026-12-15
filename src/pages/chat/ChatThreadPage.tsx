@@ -1,6 +1,11 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, SendHorizonal } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Loader2, SendHorizonal, Users } from 'lucide-react';
+import { ChatParticipants } from './ChatParticipants';
+import { Sheet } from '../../components/ui/Sheet';
+import { useChannel } from '../../contexts/RealtimeContext';
+import { uploadBase64 } from '../../services/files';
+import { photoToBase64 } from '../../utils/image';
 import { Avatar } from '../../components/ui/Avatar';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -30,11 +35,16 @@ export function ChatThreadPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const api = useApi();
-  const { driver } = useAuth();
+  const { driver, token } = useAuth();
   const height = useVisibleHeight();
 
   const load = useCallback((signal: AbortSignal) => api<ChatChannel>(`chat-channels/${id}`, { signal }), [api, id]);
   const { data: channel, error, loading, reload } = useResource(load, [load], { pollMs: 8000 });
+  // New messages, receipts and participant changes all arrive on the channel's own socket channel.
+  useChannel(id ? `chat.${id}` : null, () => void reload(true), 300);
+  const [showPeople, setShowPeople] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -85,6 +95,27 @@ export function ChatThreadPage() {
     }
   };
 
+  const sendPhoto = async (file?: File | null) => {
+    if (!file || !me) return;
+    setUploading(true);
+    setSendError(null);
+    try {
+      const data = await photoToBase64(file);
+      const uploaded = await uploadBase64(token, data, {
+        file_name: `chat-${Date.now()}.jpg`,
+        type: 'chat_channel',
+        subject_type: 'chat_attachment',
+        subject_id: id,
+      });
+      await api(`chat-channels/${id}/send-message`, { method: 'POST', body: { sender: me.id, content: '', file: uploaded.id } });
+      void reload(true);
+    } catch (err) {
+      setSendError((err as Error).message);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     void send(draft);
@@ -113,6 +144,9 @@ export function ChatThreadPage() {
               <p className="truncate text-[15px] font-semibold text-ink">{channelTitle(channel, me)}</p>
               <p className="truncate text-xs text-muted">{others.length ? others.map((p) => p.name).join(', ') : 'Only you'}</p>
             </div>
+            <button type="button" onClick={() => setShowPeople(true)} aria-label="People in this conversation" className="rounded-lg p-2 text-ink2 hover:text-ink">
+              <Users className="h-5 w-5" />
+            </button>
           </>
         )}
       </header>
@@ -148,7 +182,18 @@ export function ChatThreadPage() {
                   <div className={`flex ${mine ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-0.5' : 'mt-3'}`}>
                     <div className={`max-w-[80%] rounded-[18px] px-3.5 py-2 ${mine ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md bg-sheet text-ink'}`}>
                       {!mine && !grouped && others.length > 1 && sender?.name && <p className="mb-0.5 text-xs font-semibold text-accent">{sender.name}</p>}
-                      <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{message.content}</p>
+                      {(message.attachments ?? []).map((a, j) =>
+                        a.url && (a.content_type ?? 'image').startsWith('image') ? (
+                          <a key={a.id ?? j} href={a.url} target="_blank" rel="noreferrer" className="mb-1 block">
+                            <img src={a.url} alt="Photo" className="max-h-64 rounded-xl object-cover" />
+                          </a>
+                        ) : a.url ? (
+                          <a key={a.id ?? j} href={a.url} target="_blank" rel="noreferrer" className="mb-1 block text-sm underline">
+                            {a.original_filename ?? 'Attachment'}
+                          </a>
+                        ) : null
+                      )}
+                      {message.content && <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{message.content}</p>}
                       <p className={`mt-0.5 text-right text-[10px] ${mine ? 'text-on-accent/70' : 'text-muted'}`}>{clock(date)}</p>
                     </div>
                   </div>
@@ -177,6 +222,16 @@ export function ChatThreadPage() {
           </div>
         )}
         <form onSubmit={onSubmit} className="flex items-end gap-2">
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => sendPhoto(e.target.files?.[0]).finally(() => (e.target.value = ''))} />
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={uploading || !me}
+            aria-label="Send a photo"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink2 hover:bg-card hover:text-ink disabled:opacity-40"
+          >
+            {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <ImagePlus className="h-5 w-5" />}
+          </button>
           <textarea
             ref={inputRef}
             rows={1}
@@ -197,6 +252,9 @@ export function ChatThreadPage() {
           </button>
         </form>
       </div>
+      <Sheet open={showPeople} title="People" onClose={() => setShowPeople(false)}>
+        {channel && <ChatParticipants channel={channel} me={me} onChanged={() => reload(true)} />}
+      </Sheet>
     </div>
   );
 }

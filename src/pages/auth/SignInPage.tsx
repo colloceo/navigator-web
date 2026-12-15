@@ -67,7 +67,7 @@ export function SignInPage() {
     setError(null);
     try {
       await verifyCode(identity, value);
-      navigate('/orders', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       setError((err as Error).message || 'That code did not work.');
       setCode('');
@@ -127,6 +127,14 @@ export function SignInPage() {
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {busy ? 'Sending code…' : 'Send code'}
             </button>
+            {authConfig.selfSignup.enabled && authConfig.selfSignup.method === 'button' && (
+              <p className="mt-5 text-center text-sm text-ink2">
+                New driver?{' '}
+                <Link to="/create-account" className="font-semibold text-accent">
+                  Create an account
+                </Link>
+              </p>
+            )}
           </form>
         ) : (
           <div className="mt-5 lg:mt-8">
