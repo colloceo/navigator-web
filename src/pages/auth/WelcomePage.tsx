@@ -8,9 +8,9 @@ export function WelcomePage() {
       <div className="flex flex-1 flex-col pt-6 [@media(max-height:700px)]:pt-2 sm:pt-0">
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <img
-            src="/brand/icon-192.png"
+            src="/brand/drive-mark.png"
             alt=""
-            className="h-20 w-20 rounded-[22px] shadow-lg shadow-black/30 [@media(max-height:700px)]:h-14 [@media(max-height:700px)]:w-14 [@media(max-height:700px)]:rounded-2xl lg:hidden"
+            className="h-16 w-16 [@media(max-height:700px)]:h-12 [@media(max-height:700px)]:w-12 lg:hidden"
           />
           <h1 className="mt-5 text-3xl font-bold tracking-tight text-ink [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:text-2xl lg:mt-0">
             <span className="lg:hidden">Silica Drive</span>

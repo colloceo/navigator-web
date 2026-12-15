@@ -327,7 +327,7 @@ export function OrderDetailPage() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:p-8">
-      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:rounded-2xl lg:border lg:border-line">
+      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:rounded lg:border lg:border-line">
         <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static">
           <BackButton />
           <div className="min-w-0 flex-1">
@@ -351,6 +351,7 @@ export function OrderDetailPage() {
           </button>
         </header>
         <OrderMap
+          emptyNote="No map location for this order's stops yet."
           stops={route.stops}
           currentStop={route.currentStop}
           driver={route.driver}
@@ -600,7 +601,7 @@ export function OrderDetailPage() {
           />
         </nav>
         {!finished && (
-          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-4 lg:rounded-2xl lg:border">
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-4 lg:rounded lg:border">
             {respond ? (
               <div className="grid grid-cols-2 gap-2">
                 <button

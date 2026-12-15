@@ -41,7 +41,7 @@ export function DashboardPage() {
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden lg:rounded-2xl lg:border lg:border-line">
+      <div className="relative min-h-0 flex-1 overflow-hidden lg:rounded lg:border lg:border-line">
         <OrderMap
           stops={route.stops}
           currentStop={route.currentStop}
@@ -49,6 +49,7 @@ export function DashboardPage() {
           path={route.path}
           fitKey={`${current?.id ?? 'none'}:${route.currentStop}`}
           heightClass="h-full"
+          emptyNote={current ? "No map location for this order's stops yet." : undefined}
         />
         {driver?.online && speedKmh != null && (
           <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-xl border border-line bg-sheet px-3 py-2 text-sm font-bold text-ink shadow-md lg:bottom-auto lg:top-4">

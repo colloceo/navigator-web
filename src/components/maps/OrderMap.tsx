@@ -15,6 +15,8 @@ type Props = {
   driver?: LatLng | null;
   /** Road geometry, when known. Otherwise stops are joined with straight lines. */
   path?: LatLng[] | null;
+  /** Shown over the map when none of the stops has a location. */
+  emptyNote?: string;
   encodedPolyline?: string | null;
   /** The map re-fits only when this changes, so it doesn't jump on every GPS fix. */
   fitKey?: string;
@@ -70,20 +72,22 @@ function FitButton({ points }: { points: LatLng[] }) {
   );
 }
 
-export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72' }: Props) {
+export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72', emptyNote }: Props) {
   const { isDark } = useAppearance();
   const apiKey = config('GOOGLE_MAPS_API_KEY', '') as string;
 
   const line = useMemo(() => {
     if (path && path.length > 1) return path;
-    if (encodedPolyline) {
+    // A server route is only meaningful when the stops have real locations. Stops saved without
+    // coordinates (0,0) still get a "route" snapped to some far-away road, which drew a bogus line.
+    if (encodedPolyline && stops.length >= 2) {
       try {
         return decodePolyline(encodedPolyline);
       } catch {
         /* fall through */
       }
     }
-    return stops;
+    return stops.length >= 2 ? stops : [];
   }, [path, encodedPolyline, stops]);
 
   const fitPoints = useMemo(() => [...stops, ...(driver ? [driver] : [])], [stops, driver]);
@@ -131,6 +135,11 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
           <FitButton points={fitPoints} />
         </Map>
       </APIProvider>
+      {stops.length === 0 && emptyNote && (
+        <p className="pointer-events-none absolute inset-x-0 top-1/3 mx-auto w-fit max-w-[80%] rounded-lg bg-sheet/95 px-3 py-2 text-center text-xs text-ink2 shadow">
+          {emptyNote}
+        </p>
+      )}
     </div>
   );
 }

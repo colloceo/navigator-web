@@ -57,11 +57,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-full flex-col lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <aside className="hidden overflow-hidden border-r border-line bg-sheet lg:flex lg:flex-col lg:justify-between lg:gap-10 lg:p-12 xl:p-16">
           <div className="relative flex items-center gap-3">
-            <img
-              src="/brand/icon-192.png"
-              alt=""
-              className="h-11 w-11 rounded-xl"
-            />
+            <img src="/brand/drive-mark.png" alt="" className="h-10 w-10" />
             <span className="text-lg font-bold text-ink">Silica Drive</span>
           </div>
           <div className="relative max-w-md">
@@ -81,7 +77,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         </aside>
 
         <main className="flex flex-1 flex-col px-5 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))] sm:justify-center sm:px-8 sm:py-10">
-          <div className="mx-auto flex w-full max-w-md flex-1 flex-col *:my-auto sm:flex-none sm:rounded-2xl sm:border sm:border-line sm:bg-sheet sm:p-8 sm:shadow-xl sm:shadow-black/20 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+          <div className="mx-auto flex w-full max-w-md flex-1 flex-col *:my-auto sm:flex-none sm:rounded sm:border sm:border-line sm:bg-sheet sm:p-8 sm:shadow-xl sm:shadow-black/20 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
             {children}
           </div>
           <p className="mt-4 text-center text-[11px] text-muted lg:hidden">

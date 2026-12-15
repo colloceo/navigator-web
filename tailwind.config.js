@@ -6,6 +6,13 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // Same subtle corners as the client web (4px) on cards, buttons and inputs. 2xl stays
+      // rounder for bottom sheets and drawers, like the client's tracking drawer.
+      borderRadius: {
+        md: '0.25rem',
+        lg: '0.25rem',
+        xl: '0.25rem',
+      },
       // The Silica Drive phone app's palette (dashboardDark / dashboardLight), set in index.css.
       colors: {
         bg: token('bg'),

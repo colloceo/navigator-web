@@ -26,7 +26,7 @@ export function AppShell() {
     <div className="flex min-h-[100dvh] bg-bg">
       <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-r border-line bg-sheet lg:flex">
         <div className="flex items-center gap-3 px-5 py-5">
-          <img src="/brand/icon-192.png" alt="" className="h-9 w-9 rounded-lg" />
+          <img src="/brand/drive-mark.png" alt="" className="h-8 w-8" />
           <div>
             <p className="text-[15px] font-bold leading-tight text-ink">Silica Drive</p>
             <p className="text-xs text-muted">Driver</p>
