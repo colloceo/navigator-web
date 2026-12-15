@@ -360,11 +360,11 @@ export function OrderDetailPage() {
         />
       </div>
 
-      <div className="flex-1 space-y-3 p-4 pb-32 lg:p-0 lg:pb-0">
+      <div className="flex-1 px-4 pb-32 lg:space-y-3 lg:p-0 lg:pb-0">
         {notice && (
           <div
             role="status"
-            className="flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok"
+            className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok lg:mt-0"
           >
             {notice}
             <button
@@ -377,11 +377,13 @@ export function OrderDetailPage() {
           </div>
         )}
         {(actionError || offer.error) && step.kind === "closed" && (
-          <ErrorNote message={(actionError ?? offer.error)!} />
+          <div className="mt-3 lg:mt-0">
+            <ErrorNote message={(actionError ?? offer.error)!} />
+          </div>
         )}
 
         {!finished && destination && (
-          <section className="panel p-4">
+          <section className="section-card p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                 {notStarted || respond
@@ -451,7 +453,7 @@ export function OrderDetailPage() {
           </section>
         )}
 
-        <section className="panel p-4">
+        <section className="section-card p-4">
           <h2 className="mb-3 text-sm font-bold text-ink">Route</h2>
           <StopsRail
             order={order}
@@ -461,7 +463,7 @@ export function OrderDetailPage() {
         </section>
 
         {customer?.name && (
-          <section className="panel p-4">
+          <section className="section-card p-4">
             <div className="flex items-center gap-3">
               <Avatar name={customer.name} src={customer.photo_url} />
               <div className="min-w-0 flex-1">
@@ -500,7 +502,7 @@ export function OrderDetailPage() {
         )}
 
         {cod && (
-          <section className="panel flex items-center gap-3 p-4">
+          <section className="section-card flex items-center gap-3 p-4">
             <div className="flex-1">
               <p className="text-xs text-muted">Collect on delivery</p>
               <p className="text-sm font-bold text-ink">{cod}</p>
@@ -509,7 +511,7 @@ export function OrderDetailPage() {
         )}
 
         {entities.length > 0 && (
-          <section className="panel p-4">
+          <section className="section-card p-4">
             <h2 className="mb-2 flex items-center gap-2 text-sm font-bold text-ink">
               <Package className="h-4 w-4 text-accent" /> {entities.length} item
               {entities.length === 1 ? "" : "s"}
@@ -521,7 +523,7 @@ export function OrderDetailPage() {
                     {stop ? `To ${placeTitle(stop)}` : "Other items"}
                   </p>
                 )}
-                <ul className="divide-y divide-line rounded-lg border border-line">
+                <ul className="-mx-3 divide-y divide-line lg:mx-0 lg:rounded-lg lg:border lg:border-line">
                   {items.map((e, i) => (
                     <li key={e.id ?? i}>
                       <button
@@ -550,7 +552,7 @@ export function OrderDetailPage() {
         )}
 
         {order.notes && (
-          <section className="panel flex gap-3 p-4">
+          <section className="section-card flex gap-3 p-4">
             <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
             <p className="whitespace-pre-line text-sm text-ink">
               {order.notes}
@@ -558,7 +560,7 @@ export function OrderDetailPage() {
           </section>
         )}
 
-        <section className="panel">
+        <section className="section-card">
           <h2 className="px-4 pt-4 text-sm font-bold text-ink">Details</h2>
           <dl className="divide-y divide-line px-4 pb-1 pt-2">
             {details
@@ -578,7 +580,7 @@ export function OrderDetailPage() {
         </section>
 
         <nav
-          className="panel divide-y divide-line"
+          className="section-card divide-y divide-line"
           aria-label="More about this order"
         >
           <MoreLink

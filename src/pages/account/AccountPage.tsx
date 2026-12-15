@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Building2, Camera, Check, ChevronRight, ExternalLink, Loader2, LogOut, Monitor, Moon, Sun, Trash2, Truck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
-import { OnlineToggle } from '../../components/OnlineToggle';
 import { Avatar } from '../../components/ui/Avatar';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { Sheet } from '../../components/ui/Sheet';
@@ -68,9 +67,9 @@ export function AccountPage() {
   return (
     <div>
       <PageHeader title="Account" />
-      <div className="grid gap-4 px-4 pb-6 lg:grid-cols-2 lg:px-8">
-        <div className="space-y-4">
-          <section className="panel flex items-center gap-4 p-4">
+      <div className="grid px-4 pb-6 lg:grid-cols-2 lg:gap-4 lg:px-8">
+        <div className="[&>*:last-child]:border-b lg:space-y-4 lg:[&>*:last-child]:border-b">
+          <section className="section-card flex items-center gap-4 p-4">
             <button type="button" onClick={() => setPhotoSheet(true)} aria-label="Change profile photo" className="relative shrink-0">
               <Avatar name={driver?.name} src={driver?.photo_url ?? driver?.avatar_url} online={driver?.online} size="lg" />
               <span className="absolute -bottom-1 -right-1 rounded-full border-2 border-sheet bg-accent p-1 text-on-accent">
@@ -87,11 +86,7 @@ export function AccountPage() {
             </button>
           </section>
 
-          <section className="lg:hidden">
-            <OnlineToggle />
-          </section>
-
-          <section className="panel p-4">
+          <section className="section-card p-4">
             <h2 className="mb-3 text-sm font-semibold text-ink">Today</h2>
             <dl className="grid grid-cols-3 gap-2 text-center">
               <Stat label="Active orders" value={String(stats.active)} />
@@ -100,7 +95,7 @@ export function AccountPage() {
             </dl>
           </section>
 
-          <section className="panel divide-y divide-line">
+          <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Personal information</h2>
             {(['name', 'email', 'phone'] as Field[]).map((f) => (
               <Row key={f} label={FIELD_LABEL[f]} value={(driver?.[f] as string | null | undefined) || 'Not set'} onClick={() => setEditing(f)} />
@@ -108,8 +103,8 @@ export function AccountPage() {
           </section>
         </div>
 
-        <div className="space-y-4">
-          <section className="panel divide-y divide-line">
+        <div className="lg:space-y-4">
+          <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Preferences</h2>
             <Row icon={<Building2 className="h-5 w-5" />} label="Organisation" value={org?.name ?? '…'} onClick={() => setSwitching(true)} action="Switch" />
             <div className="flex items-center gap-3 px-4 py-3">
@@ -139,7 +134,7 @@ export function AccountPage() {
             </div>
           </section>
 
-          <section className="panel divide-y divide-line">
+          <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Support</h2>
             <LinkRow href={config('TERMS_URL', 'https://www.fleetbase.io/terms')} label="Terms of service" />
             <LinkRow href={config('PRIVACY_URL', 'https://www.fleetbase.io/privacy-policy')} label="Privacy policy" />
@@ -149,15 +144,15 @@ export function AccountPage() {
             </button>
           </section>
 
-          <section className="rounded-xl border border-line bg-card/50 p-4 text-sm text-ink2">
-            <p className="font-semibold text-ink">Using Silica Drive in a browser</p>
-            <p className="mt-1">Your location is only shared while this page is open. For background tracking and job alerts, use the Silica Drive phone app.</p>
+          <section className="py-4 text-xs leading-5 text-muted lg:rounded-xl lg:border lg:border-line lg:bg-card/50 lg:p-4 lg:text-sm lg:text-ink2">
+            <p className="font-semibold text-ink2 lg:text-ink">Using Silica Drive in a browser</p>
+            <p className="mt-0.5">Your location is only shared while this page is open. For background tracking and job alerts, use the Silica Drive phone app.</p>
           </section>
 
-          <button type="button" className="btn-danger w-full py-3" onClick={signOut}>
+          <button type="button" className="btn-danger mt-2 w-full py-3 lg:mt-0" onClick={signOut}>
             <LogOut className="h-4 w-4" /> Sign out
           </button>
-          <p className="text-center text-[11px] text-muted">Silica Drive {APP_VERSION_LABEL}</p>
+          <p className="mt-4 text-center text-[11px] text-muted lg:mt-0">Silica Drive {APP_VERSION_LABEL}</p>
         </div>
       </div>
 

@@ -70,6 +70,11 @@
   .panel {
     @apply rounded-xl border border-line bg-sheet;
   }
+  /* A page section: full-width with a divider on phones, a card on desktop.
+     Use inside a container with px-4 on phones. */
+  .section-card {
+    @apply -mx-4 border-b border-line last:border-b-0 lg:mx-0 lg:rounded-xl lg:border lg:bg-sheet lg:last:border-b;
+  }
   .label {
     @apply block text-xs font-medium text-ink2 mb-1.5;
   }
