@@ -1,0 +1,202 @@
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, SendHorizonal } from 'lucide-react';
+import { Avatar } from '../../components/ui/Avatar';
+import { ErrorNote } from '../../components/ui/ErrorNote';
+import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { useApi, useAuth } from '../../contexts/AuthContext';
+import { useResource } from '../../hooks/useResource';
+import type { ChatChannel, ChatMessage } from '../../types';
+import { clock, dayDivider, parseDate } from '../../utils/format';
+import { channelMessages, channelTitle, myParticipant, senderId, senderOf } from './chatUtils';
+
+const QUICK_REPLIES = ["I'm on my way", 'I have arrived', 'Running a few minutes late', 'Please call me'];
+
+/** Keeps the thread the height of the visible area, so the phone keyboard never hides the composer. */
+function useVisibleHeight() {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const update = () => setHeight(vv.height);
+    update();
+    vv.addEventListener('resize', update);
+    return () => vv.removeEventListener('resize', update);
+  }, []);
+  return height;
+}
+
+export function ChatThreadPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const api = useApi();
+  const { driver } = useAuth();
+  const height = useVisibleHeight();
+
+  const load = useCallback((signal: AbortSignal) => api<ChatChannel>(`chat-channels/${id}`, { signal }), [api, id]);
+  const { data: channel, error, loading, reload } = useResource(load, [load], { pollMs: 8000 });
+
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [pending, setPending] = useState<ChatMessage[]>([]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const me = myParticipant(channel, driver);
+  const others = (channel?.participants ?? []).filter((p) => p.id !== me?.id);
+  const serverMessages = channel ? channelMessages(channel) : [];
+  const messages = [...serverMessages, ...pending.filter((p) => !serverMessages.some((m) => m.id === p.id))].sort(
+    (a, b) => (parseDate(a.created_at)?.getTime() ?? 0) - (parseDate(b.created_at)?.getTime() ?? 0)
+  );
+
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length]);
+
+  // Mark what the driver can see as read (best effort, like the app).
+  useEffect(() => {
+    if (!me) return;
+    const unread = serverMessages.filter((m) => senderId(m) !== me.id && senderId(m) !== 'system').slice(-1)[0];
+    if (unread) api(`chat-channels/read-message/${unread.id}`, { method: 'POST', body: { participant: me.id } }).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me?.id, serverMessages.length]);
+
+  const send = async (text: string) => {
+    const content = text.trim();
+    if (!content || sending) return;
+    if (!me) {
+      setSendError("You're not a participant in this conversation, so you can't reply here.");
+      return;
+    }
+    setSending(true);
+    setSendError(null);
+    try {
+      const sent = await api<ChatMessage>(`chat-channels/${id}/send-message`, { method: 'POST', body: { sender: me.id, content } });
+      setPending((prev) => [...prev, sent?.id ? sent : { id: `local-${Date.now()}`, content, created_at: new Date().toISOString(), sender: me }]);
+      setDraft('');
+      void reload(true);
+    } catch (err) {
+      setSendError((err as Error).message);
+    } finally {
+      setSending(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void send(draft);
+  };
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [draft]);
+
+  return (
+    <div
+      className="fixed inset-x-0 top-0 z-40 flex flex-col bg-bg lg:static lg:z-auto lg:mt-6 lg:h-[calc(100dvh-3rem)] lg:overflow-hidden lg:rounded-xl lg:border lg:border-line"
+      style={{ height: height ? `${height}px` : '100dvh' }}
+    >
+      <header className="flex items-center gap-2 border-b border-line bg-sheet px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
+        <button type="button" onClick={() => navigate('/chat')} aria-label="Back to chats" className="rounded-lg p-2 text-ink2 hover:text-ink">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        {channel && (
+          <>
+            <Avatar name={channelTitle(channel, me)} src={others[0]?.avatar_url} online={others[0]?.is_online} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[15px] font-semibold text-ink">{channelTitle(channel, me)}</p>
+              <p className="truncate text-xs text-muted">{others.length ? others.map((p) => p.name).join(', ') : 'Only you'}</p>
+            </div>
+          </>
+        )}
+      </header>
+
+      <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+        {loading && !channel ? (
+          <LoadingSpinner />
+        ) : error && !channel ? (
+          <ErrorNote message={error} onRetry={() => reload()} />
+        ) : messages.length === 0 ? (
+          <p className="mt-10 text-center text-sm text-muted">No messages yet. Say hello.</p>
+        ) : (
+          messages.map((message, i) => {
+            const date = parseDate(message.created_at) ?? new Date();
+            const prev = messages[i - 1];
+            const prevDate = prev ? parseDate(prev.created_at) : null;
+            const newDay = !prevDate || prevDate.toDateString() !== date.toDateString();
+            const sid = senderId(message);
+            const system = sid === 'system';
+            const mine = !!me && sid === me.id;
+            const grouped = !newDay && prev && senderId(prev) === sid;
+            const sender = senderOf(message);
+            return (
+              <Fragment key={message.id}>
+                {newDay && (
+                  <div className="my-3 flex justify-center">
+                    <span className="rounded-full bg-card px-3 py-1 text-[11px] font-semibold text-ink2">{dayDivider(date)}</span>
+                  </div>
+                )}
+                {system ? (
+                  <p className="my-2 px-6 text-center text-xs text-muted">{message.content}</p>
+                ) : (
+                  <div className={`flex ${mine ? 'justify-end' : 'justify-start'} ${grouped ? 'mt-0.5' : 'mt-3'}`}>
+                    <div className={`max-w-[80%] rounded-[18px] px-3.5 py-2 ${mine ? 'rounded-br-md bg-accent text-on-accent' : 'rounded-bl-md bg-sheet text-ink'}`}>
+                      {!mine && !grouped && others.length > 1 && sender?.name && <p className="mb-0.5 text-xs font-semibold text-accent">{sender.name}</p>}
+                      <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{message.content}</p>
+                      <p className={`mt-0.5 text-right text-[10px] ${mine ? 'text-on-accent/70' : 'text-muted'}`}>{clock(date)}</p>
+                    </div>
+                  </div>
+                )}
+              </Fragment>
+            );
+          })
+        )}
+      </div>
+
+      <div className="border-t border-line bg-sheet px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
+        {sendError && <p className="mb-2 text-xs text-bad">{sendError}</p>}
+        {!draft && (
+          <div className="-mx-3 mb-2 flex gap-2 overflow-x-auto px-3">
+            {QUICK_REPLIES.map((reply) => (
+              <button
+                key={reply}
+                type="button"
+                disabled={sending}
+                onClick={() => send(reply)}
+                className="shrink-0 rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink2 hover:border-accent hover:text-ink"
+              >
+                {reply}
+              </button>
+            ))}
+          </div>
+        )}
+        <form onSubmit={onSubmit} className="flex items-end gap-2">
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer: fine)').matches) {
+                e.preventDefault();
+                void send(draft);
+              }
+            }}
+            placeholder="Message"
+            aria-label="Message"
+            className="field max-h-32 flex-1 resize-none rounded-[20px] py-2.5"
+          />
+          <button type="submit" disabled={!draft.trim() || sending} aria-label="Send" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent disabled:opacity-40">
+            {sending ? <Loader2 className="h-5 w-5 animate-spin" /> : <SendHorizonal className="h-5 w-5" />}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
