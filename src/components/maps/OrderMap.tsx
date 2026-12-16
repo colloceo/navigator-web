@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { APIProvider, Map, Marker, useMap } from '@vis.gl/react-google-maps';
+import { APIProvider, Map, Marker, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { Maximize2 } from 'lucide-react';
 import { useAppearance } from '../../contexts/AppearanceContext';
 import { MAP_DARK_STYLE, MAP_LIGHT_STYLE } from '../../theme/mapStyle';
@@ -55,6 +55,20 @@ function fit(map: google.maps.Map, pts: LatLng[]) {
   const bounds = new google.maps.LatLngBounds();
   pts.forEach((p) => bounds.extend(p));
   map.fitBounds(bounds, 56);
+}
+
+/** `google.maps` exists before the core library (SymbolPath) loads, so wait for it. */
+function DriverMarker({ position, isDark }: { position: LatLng; isDark: boolean }) {
+  const core = useMapsLibrary('core');
+  if (!core) return null;
+  return (
+    <Marker
+      position={position}
+      title="You"
+      zIndex={999}
+      icon={{ path: core.SymbolPath.CIRCLE, scale: 8, fillColor: isDark ? '#00E5FF' : '#0092A8', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }}
+    />
+  );
 }
 
 function FitButton({ points }: { points: LatLng[] }) {
@@ -124,14 +138,7 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
               opacity={i < currentStop ? 0.45 : 1}
             />
           ))}
-          {driver && typeof google !== 'undefined' && (
-            <Marker
-              position={driver}
-              title="You"
-              zIndex={999}
-              icon={{ path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: isDark ? '#00E5FF' : '#0092A8', fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 }}
-            />
-          )}
+          {driver && <DriverMarker position={driver} isDark={isDark} />}
           <FitButton points={fitPoints} />
         </Map>
       </APIProvider>
