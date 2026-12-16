@@ -8,7 +8,7 @@ import { useAuth } from './AuthContext';
 export type TinyDropConfig = {
   interface: 'tinydrop';
   school?: { name?: string | null; phone?: string | null } | null;
-  features: { checklist: boolean; sweep: boolean; no_show_reason: boolean; pin_length: number; arrive_radius_m: number };
+  features: { checklist: boolean; sweep: boolean; no_show_reason: boolean; pin_length: number; arrive_radius_m: number; card_boarding?: boolean };
   checklist: { key: string; label: string }[];
   quick_replies: { key: string; text: string }[];
   push: { enabled: boolean; public_key: string | null };

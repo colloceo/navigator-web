@@ -6,8 +6,9 @@ import { useExperience } from '../../../contexts/ExperienceContext';
 import { firstName, gateName, type TdStop, type TdTrip } from '../api';
 import { useOfflineQueue } from '../offlineQueue';
 import { useVoice } from '../voice';
+import { CardScanner, cardHash, normalizeCardCode } from './CardScanner';
 
-type Mode = 'code' | 'sign' | 'absent';
+type Mode = 'card' | 'code' | 'sign' | 'absent';
 
 /** What happened at the gate, for the trip screen to show and read out. */
 export type HandoverResult = {
@@ -55,15 +56,37 @@ function Keypad({ length, value, onChange, shake }: { length: number; value: str
 /**
  * Handing children over at a home gate: the family's code (default), the parent's signature,
  * or "not here" with a reason. Siblings at the gate are selected together.
+ * On a morning pickup the child's bus card comes first: scan each card as the child gets on.
+ * `onProgress` reports a child boarded by card while others at the gate are still to scan.
  */
-export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdTrip; stop: TdStop; open: boolean; onClose: () => void; onDone: (result: HandoverResult) => void }) {
+export function HandoverSheet({
+  trip,
+  stop,
+  open,
+  onClose,
+  onDone,
+  onProgress,
+}: {
+  trip: TdTrip;
+  stop: TdStop;
+  open: boolean;
+  onClose: () => void;
+  onDone: (result: HandoverResult) => void;
+  onProgress?: (result: HandoverResult) => void;
+}) {
   const queue = useOfflineQueue();
   const { say } = useVoice();
   const { tinydrop } = useExperience();
   const pinLength = tinydrop?.features.pin_length ?? 4;
   const pending = stop.students.filter((s) => s.status === 'pending');
+  // The card only confirms a child getting ON the bus: morning pickups at home.
+  const cardMode = !!tinydrop?.features.card_boarding && trip.direction === 'pickup';
   const [selected, setSelected] = useState<string[]>(() => pending.map((s) => s.student_uuid));
-  const [mode, setMode] = useState<Mode>('code');
+  const [mode, setMode] = useState<Mode>(cardMode ? 'card' : 'code');
+  const [typedCard, setTypedCard] = useState('');
+  const [boardedNow, setBoardedNow] = useState<string[]>([]);
+  // Children at this gate still to get on, plus those just scanned (shown ticked).
+  const atGate = stop.students.filter((s) => s.status === 'pending' || boardedNow.includes(s.student_uuid));
   const [pin, setPin] = useState('');
   const [shake, setShake] = useState(false);
   const [reason, setReason] = useState('');
@@ -75,7 +98,9 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
   useEffect(() => {
     if (open) {
       setSelected(pending.map((s) => s.student_uuid));
-      setMode('code');
+      setMode(cardMode ? 'card' : 'code');
+      setTypedCard('');
+      setBoardedNow([]);
       setPin('');
       setReason('');
       setError(null);
@@ -113,6 +138,44 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
     }
   };
 
+  /** A card read by the camera or typed: find whose it is, then board that child. */
+  const scanCard = async (text: string) => {
+    if (busy) return;
+    setError(null);
+    if (normalizeCardCode(text).length !== 12) {
+      setError("That isn't a TinyDrop bus card. Try again, or use the code.");
+      return;
+    }
+    const hash = await cardHash(text);
+    const child = hash ? pending.find((s) => s.card_hash === hash) : undefined;
+    if (!child && !queue.online) {
+      // With no signal only cards the trip knows about can be checked.
+      setError("This card isn't for a child waiting here, or is new since the trip loaded. Use the code or a signature.");
+      say('Card not recognised.', { interrupt: true });
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await queue.send('confirm', trip, stop, { method: 'qr_card', card: text, ...(child ? { student_uuids: [child.student_uuid] } : {}) });
+      navigator.vibrate?.(80);
+      const name = child ? firstName(child.full_name) : '';
+      const result: HandoverResult =
+        res.status === 'sent' ? { trip: res.trip, names: name ? [name] : [], method: 'qr_card', queued: false, warning: res.warning } : { trip: null, names: [name], method: 'qr_card', queued: true };
+      const left = pending.filter((s) => s.student_uuid !== child?.student_uuid && !boardedNow.includes(s.student_uuid));
+      setTypedCard('');
+      if (child) setBoardedNow((prev) => [...prev, child.student_uuid]);
+      // Siblings: keep scanning until everyone at this gate is on.
+      if (left.length > 0 && child) onProgress?.(result);
+      else onDone(result);
+    } catch (err) {
+      setError((err as Error).message);
+      say('Card not accepted.', { interrupt: true });
+      navigator.vibrate?.([60, 40, 60]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   // The code is checked as soon as the last digit goes in.
   useEffect(() => {
     if (mode === 'code' && pin.length === pinLength && !busy) void confirm({ method: 'pin', pin });
@@ -123,7 +186,7 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
 
   return (
     <Sheet open={open} title={`Hand over at ${gateName(stop.label)}`} onClose={onClose}>
-      {pending.length > 1 && (
+      {pending.length > 1 && mode !== 'card' && (
         <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Children being handed over">
           {pending.map((s) => {
             const on = selected.includes(s.student_uuid);
@@ -151,9 +214,10 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
         </p>
       )}
 
-      <div role="tablist" aria-label="How the parent confirms" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-line p-1">
+      <div role="tablist" aria-label="How the parent confirms" className={`mb-4 grid ${cardMode ? 'grid-cols-4' : 'grid-cols-3'} gap-1 rounded-xl border border-line p-1`}>
         {(
           [
+            ...(cardMode ? [['card', 'Card']] : []),
             ['code', 'Code'],
             ['sign', 'Signature'],
             ['absent', 'Not here'],
@@ -165,7 +229,51 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
         ))}
       </div>
 
-      {selected.length === 0 && <p className="text-[15px] text-bad">Choose at least one child.</p>}
+      {selected.length === 0 && mode !== 'card' && <p className="text-[15px] text-bad">Choose at least one child.</p>}
+
+      {mode === 'card' && open && (
+        <div>
+          <p className="mb-3 text-center text-[16px]">
+            Scan {pending.length > 1 ? 'each child’s' : `${firstName(pending[0]?.full_name)}’s`} bus card as they get on.
+          </p>
+          {atGate.length > 1 && (
+            <ul className="mb-3 flex flex-wrap justify-center gap-2" aria-label="Children at this gate">
+              {atGate.map((s) => {
+                const on = boardedNow.includes(s.student_uuid);
+                return (
+                  <li key={s.student_uuid} className={`rounded-full border-2 px-3 py-1 text-[15px] font-bold ${on ? 'border-ok bg-ok text-white' : 'border-line text-ink2'}`}>
+                    {on ? '✓ ' : ''}
+                    {firstName(s.full_name)}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <CardScanner paused={busy} onCode={(text) => void scanCard(text)} />
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void scanCard(typedCard);
+            }}
+          >
+            <input
+              className="field min-w-0 flex-1 uppercase placeholder:normal-case"
+              placeholder="Or type the card number"
+              aria-label="Card number"
+              autoCapitalize="characters"
+              autoComplete="off"
+              value={typedCard}
+              onChange={(e) => setTypedCard(e.target.value)}
+              maxLength={20}
+            />
+            <button type="submit" disabled={busy || normalizeCardCode(typedCard).length !== 12} className="btn-primary min-h-[48px] px-4 text-[16px]">
+              Check
+            </button>
+          </form>
+          <p className="mt-2 text-center text-[14px] text-ink2">No card? Use the parent's code or a signature.</p>
+        </div>
+      )}
 
       {mode === 'code' && selected.length > 0 && (
         <div>

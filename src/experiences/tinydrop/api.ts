@@ -16,6 +16,8 @@ export type TdStudent = {
   confirmed_at?: string | null;
   notes?: string | null;
   primary_guardian?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
+  /** Short hash of the child's working bus card (never the code), to match a scan with no signal. */
+  card_hash?: string | null;
   /** Handed over on this phone with no signal; not sent yet. */
   queued?: boolean;
 };

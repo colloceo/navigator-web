@@ -195,12 +195,21 @@ export function TripPage() {
     if (on && trip?.status === 'in_progress' && current) setTimeout(() => say(nextStopLine(trip, current)), 50);
   };
 
-  const handedOver = (result: HandoverResult) => {
-    setHandover(false);
+  const handedOver = (result: HandoverResult, close = true) => {
+    if (close) setHandover(false);
     if (result.trip) setTrip(result.trip);
     void reloadTrips();
-    const who = spokenList(result.names);
-    const what = result.method === 'no_show' ? `${who} marked not here.` : who ? `${who} handed over.` : 'Handover done.';
+    const who = spokenList(result.names.filter(Boolean));
+    const what =
+      result.method === 'no_show'
+        ? `${who} marked not here.`
+        : result.method === 'qr_card'
+          ? who
+            ? `${who} on the bus.`
+            : 'On the bus.'
+          : who
+            ? `${who} handed over.`
+            : 'Handover done.';
     if (result.warning) {
       setNotice({ text: result.warning, tone: 'bad' });
       say(`${what} The code did not match. The school has been told.`);
@@ -409,6 +418,7 @@ export function TripPage() {
           open={handover}
           onClose={() => setHandover(false)}
           onDone={handedOver}
+          onProgress={(result) => handedOver(result, false)}
         />
       )}
       {current && current.stop_type === 'school' && (

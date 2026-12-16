@@ -111,6 +111,13 @@ Maps use OpenStreetMap tiles (Leaflet), so no Google key is needed for this inte
 - a wrong code;
 - a handover saved with no signal.
 
+**Bus cards:** on a morning pickup the handover sheet opens on **Card**.
+- **What the driver does:** scans each child's card as the child gets on, using the rear camera, or types the number printed under the QR code.
+- **How it reads the QR:** `BarcodeDetector` where the browser has it, otherwise `jsqr`, which loads only when the sheet opens.
+- **What the card can do:** it only confirms boarding. Handing a child over at home still takes the parent's code or a signature.
+- **With no signal:** the trip carries a short hash of each child's card, never the code itself. A scan is matched on the phone and saved like any other handover, then checked when it is sent.
+- The organisation turns this on or off with "Allow boarding by bus card" in the console.
+
 **No signal (dead zones):**
 - **Saving:** arrivals and handovers are sent straight away when there is signal. With no signal, or no answer within 8 seconds, they are saved on the phone (`td_queue:<driver>` in local storage). The trip screen moves on as if they were sent.
 - **Sending:** saved items go to the server in order when signal returns, when the app comes back to the front, and every 20 seconds.

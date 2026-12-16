@@ -20,6 +20,10 @@ The organisation now chooses which interface its drivers get, and the first new 
   - an alerts inbox, and browser push notifications for: trip ready, child not riding, a parent's message, trip cancelled, gate moved.
 - The service worker now also loads `public/tinydrop-push.js` (push and notification taps).
 - **Read aloud:** the phone reads the next stop, the arrival at each gate and every handover. It is off until the driver turns it on, from Today or the speaker button on the trip screen.
+- **Bus cards:**
+  - the driver scans a child's card (camera or typed number) to confirm the child got on at home in the morning, and siblings are scanned in turn;
+  - a card for another gate is refused by name;
+  - a scan with no signal is matched on the phone and checked when it is sent.
 - **Handovers with no signal:**
   - arrivals and handovers made in a dead zone are saved on the phone, shown as done, and sent in order when signal returns, keeping the time they really happened;
   - each is applied once even if sent twice;
