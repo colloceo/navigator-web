@@ -55,3 +55,42 @@ export function uniqueOrders(orders: Order[]): Order[] {
   const seen = new Set<string>();
   return orders.filter((o) => o && (seen.has(o.id) ? false : (seen.add(o.id), true)));
 }
+
+export type OrderGroups = {
+  /** The job in hand, if any. */
+  current: Order | null;
+  /** Assignments waiting for an answer and nearby offers. */
+  respond: Order[];
+  /** Accepted work that is not the current job. */
+  upcoming: Order[];
+  /** Upcoming work the dispatcher has not sent out yet. */
+  awaitingDispatch: Order[];
+  completedToday: Order[];
+  /** Older orders not shown in any group above. */
+  recent: Order[];
+};
+
+/**
+ * The one place that decides which order belongs where. The tab bar count, the dashboard and the
+ * Orders tab all read these groups, so their numbers always agree.
+ */
+export function groupOrders(data: { active: Order[]; today: Order[]; nearby: Order[]; recent: Order[] }): OrderGroups {
+  const respond = uniqueOrders([...data.active.filter(needsResponse), ...data.nearby]);
+  const open = uniqueOrders([...data.active, ...data.today]).filter((o) => !isFinishedOrder(o) && !needsResponse(o));
+  const current = open.find(isCurrentWork) ?? null;
+  const upcoming = open.filter((o) => o.id !== current?.id);
+  const awaitingDispatch = upcoming.filter((o) => !isDispatched(o) && !isInProgress(o));
+  const completedToday = data.today.filter((o) => o.status === 'completed');
+  const shown = new Set([current?.id, ...respond.map((o) => o.id), ...upcoming.map((o) => o.id), ...completedToday.map((o) => o.id)]);
+  const recent = data.recent.filter((o) => !shown.has(o.id));
+  return { current, respond, upcoming, awaitingDispatch, completedToday, recent };
+}
+
+/** When an offer stops being open, if the server says so. */
+export function offerExpiry(order: Order): Date | null {
+  const offer = order.adhoc_offer;
+  if (!offer?.expires_at || !needsResponse(order)) return null;
+  if (['accepted', 'declined', 'claimed', 'canceled', 'cancelled'].includes(offer.status)) return null;
+  const date = new Date(offer.expires_at);
+  return Number.isNaN(date.getTime()) ? null : date;
+}

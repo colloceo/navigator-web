@@ -2,6 +2,18 @@
 
 Version numbers follow `package.json`; each release shows as `vX.Y.Z · commit · build date` in the app and in `/version.json`.
 
+## 1.3.0 (2026-12-16)
+
+The standard interface shows drivers on phones what needs them, the same way desktop does.
+
+- **Dashboard on phones:**
+  - with no job under way, the drawer shows Today (active, completed, earned), Needs your response and Up next, which were desktop only;
+  - with a job under way, a fourth drawer tab, Today, holds the same sections and shows how many offers are waiting;
+  - the note when there is no job says who acts next: offers to answer, orders waiting for dispatch, a next job ready, online and waiting, or offline.
+- **Counts on the tab bar and the sidebar:** Orders shows how many orders need a response, Chat shows unread messages.
+- **Offer deadlines:** when the server sends an offer's `adhoc_offer.expires_at`, the dashboard, the Orders tab and the order page count down to it, and Accept turns off once it has passed.
+- The tab counts, the dashboard and the Orders tab now share one copy of the driver's orders (one poll instead of one per screen), so their numbers always agree.
+
 ## Unreleased
 
 The organisation now chooses which interface its drivers get, and the first new one is TinyDrop's school-bus interface.

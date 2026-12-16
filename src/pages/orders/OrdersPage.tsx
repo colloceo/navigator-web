@@ -1,33 +1,22 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
+import { OfferExpiry, useOfferExpired } from '../../components/OfferExpiry';
 import { OrderCard } from '../../components/OrderCard';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useApi, useAuth } from '../../contexts/AuthContext';
-import { useDriverOrders } from '../../hooks/useDriverOrders';
+import { useDriverWork } from '../../contexts/DriverWorkContext';
 import { useOfferActions } from '../../hooks/useOrderActions';
 import type { Driver, Order } from '../../types';
-import { isCurrentWork, isFinishedOrder, needsResponse, uniqueOrders } from '../../utils/orderGroups';
 
 export function OrdersPage() {
   const { driver } = useAuth();
-  const { data, error, loading, reload, setData } = useDriverOrders({ includeRecent: true });
-
-  const sections = useMemo(() => {
-    if (!data) return null;
-    const respond = uniqueOrders([...data.active.filter(needsResponse), ...data.nearby]);
-    const open = uniqueOrders([...data.active, ...data.today]).filter((o) => !isFinishedOrder(o) && !needsResponse(o));
-    const current = open.find(isCurrentWork) ?? null;
-    const upcoming = open.filter((o) => o.id !== current?.id);
-    const completedToday = data.today.filter((o) => o.status === 'completed');
-    const shown = new Set([current?.id, ...respond.map((o) => o.id), ...upcoming.map((o) => o.id), ...completedToday.map((o) => o.id)]);
-    const recent = data.recent.filter((o) => !shown.has(o.id));
-    return { current, respond, upcoming, completedToday, recent };
-  }, [data]);
+  const { orders, groups: sections } = useDriverWork();
+  const { data, error, loading, reload, setData } = orders;
 
   const removeFromLists = (id: string) =>
     setData((prev) => (prev ? { ...prev, active: prev.active.filter((o) => o.id !== id), nearby: prev.nearby.filter((o) => o.id !== id) } : prev));
@@ -155,13 +144,15 @@ function NoWork() {
 function RespondButtons({ order, onDone }: { order: Order; onDone: (id: string) => void }) {
   const navigate = useNavigate();
   const { accept, decline, busy, error } = useOfferActions(order);
+  const expired = useOfferExpired(order);
   return (
     <div>
+      <OfferExpiry order={order} className="mb-2" />
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn-quiet" disabled={!!busy} onClick={async () => (await decline()) && onDone(order.id)}>
           {busy === 'decline' ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Decline
         </button>
-        <button type="button" className="btn-primary" disabled={!!busy} onClick={async () => (await accept()) && navigate(`/orders/${order.id}`)}>
+        <button type="button" className="btn-primary" disabled={!!busy || expired} onClick={async () => (await accept()) && navigate(`/orders/${order.id}`)}>
           {busy === 'accept' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Accept
         </button>
       </div>

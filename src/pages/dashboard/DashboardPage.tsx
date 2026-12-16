@@ -1,37 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
+import { OfferExpiry } from '../../components/OfferExpiry';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { StopsRail } from '../../components/OrderCard';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDriverWork } from '../../contexts/DriverWorkContext';
 import { useDriverLocation, useFastLocation } from '../../contexts/LocationContext';
-import { useDriverOrders } from '../../hooks/useDriverOrders';
 import { useOrderRoute } from '../../hooks/useOrderRoute';
 import { greeting, mapsDirectionsUrl, money, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
-import type { Order } from '../../types';
-import { isCurrentWork, isFinishedOrder, needsResponse, orderPill } from '../../utils/orderGroups';
+import type { Driver, Order } from '../../types';
+import { orderPill, type OrderGroups } from '../../utils/orderGroups';
 import { formatDistance, formatDuration } from '../../utils/route';
 
 export function DashboardPage() {
   const { driver } = useAuth();
   const { position } = useDriverLocation();
-  const { data } = useDriverOrders({ pollMs: 30000 });
+  const { groups } = useDriverWork();
 
-  const current = useMemo(() => data?.active.find(isCurrentWork) ?? null, [data]);
-  const waiting = useMemo(() => (data?.active ?? []).filter((o) => o.status === 'created').length, [data]);
-  const toRespond = useMemo(() => (data?.active ?? []).filter(needsResponse), [data]);
-  const upNext = useMemo(
-    () => (data?.active ?? []).filter((o) => o.id !== current?.id && !needsResponse(o) && !isFinishedOrder(o)),
-    [data, current]
-  );
-  const doneToday = useMemo(() => (data?.today ?? []).filter(isFinishedOrder).length, [data]);
-  const activeCount = useMemo(() => (data?.active ?? []).filter((o) => !isFinishedOrder(o)).length, [data]);
-  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : '–';
+  const current = groups?.current ?? null;
+  const toRespond = groups?.respond ?? [];
   const customer = current?.customer ?? null;
   const route = useOrderRoute(current);
   useFastLocation(!!current && !!driver?.online);
@@ -43,7 +36,7 @@ export function DashboardPage() {
 
   // Phones: the panel under the map collapses to one line so the map can take the screen.
   const [collapsed, setCollapsed] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'job' | 'stops' | 'customer'>('job');
+  const [drawerTab, setDrawerTab] = useState<'job' | 'stops' | 'customer' | 'today'>('job');
   const [dragOffset, setDragOffset] = useState(0);
   const dragging = useRef(false);
   const touchY = useRef<number | null>(null);
@@ -161,12 +154,14 @@ export function DashboardPage() {
         <div className="min-h-0 overflow-hidden lg:p-5">
         {current && destination ? (
           <div>
-            <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-card p-1 lg:hidden" role="tablist" aria-label="Job drawer sections">
+            <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-card p-1 lg:hidden" role="tablist" aria-label="Job drawer sections">
               {(
                 [
                   ['job', 'Job'],
                   ['stops', `Stops (${stops.length})`],
                   ['customer', 'Customer'],
+                  // New offers wait here while a job is under way.
+                  ['today', toRespond.length > 0 ? `Today (${toRespond.length})` : 'Today'],
                 ] as const
               ).map(([key, label]) => (
                 <button
@@ -249,22 +244,19 @@ export function DashboardPage() {
                 )}
               </div>
             )}
+
+            {drawerTab === 'today' && (
+              <div className="max-h-[40dvh] overflow-y-auto overflow-x-hidden lg:hidden">
+                <TodaySections groups={groups} driver={driver} flush />
+              </div>
+            )}
           </div>
         ) : (
-          <div className="flex items-start gap-3">
-            <Inbox className="mt-0.5 h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="font-semibold text-ink">No active job</p>
-              <p className="mt-0.5 text-sm text-ink2">
-                {waiting > 0
-                  ? `${waiting} assigned order${waiting === 1 ? ' is' : 's are'} waiting to be dispatched.`
-                  : driver?.online
-                    ? "You're online. New jobs will show up here."
-                    : 'Go online to start getting jobs.'}
-              </p>
-              <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
-                View orders <ArrowRight className="h-4 w-4" />
-              </Link>
+          <div>
+            <NoJob groups={groups} driver={driver} />
+            {/* Phones: what is waiting, right under the note (desktop shows it below the panel). */}
+            <div className="mt-1 max-h-[45dvh] overflow-y-auto overflow-x-hidden lg:hidden">
+              <TodaySections groups={groups} driver={driver} flush />
             </div>
           </div>
         )}
@@ -298,37 +290,86 @@ export function DashboardPage() {
             </PanelSection>
           )}
 
-          <PanelSection title="Today">
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              <Stat label="Active" value={String(activeCount)} />
-              <Stat label="Completed" value={String(doneToday)} />
-              <Stat label="Earned" value={earned} />
-            </dl>
-          </PanelSection>
-
-          {toRespond.length > 0 && (
-            <PanelSection title="Needs your response" count={toRespond.length}>
-              <OrderRows orders={toRespond} />
-            </PanelSection>
-          )}
-
-          {upNext.length > 0 && (
-            <PanelSection title="Up next" count={upNext.length}>
-              <OrderRows orders={upNext.slice(0, 5)} />
-              <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
-                All orders <ArrowRight className="h-4 w-4" />
-              </Link>
-            </PanelSection>
-          )}
+          <TodaySections groups={groups} driver={driver} />
         </div>
       </aside>
     </div>
   );
 }
 
-function PanelSection({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+/** Says why there is no job on screen and who acts next. */
+function NoJob({ groups, driver }: { groups: OrderGroups | null; driver: Driver | null }) {
+  const respond = groups?.respond.length ?? 0;
+  const awaiting = groups?.awaitingDispatch.length ?? 0;
+  const upcoming = groups?.upcoming.length ?? 0;
+  const [title, note] = !groups
+    ? ['Checking for work', 'Loading your orders.']
+    : respond > 0
+      ? [
+          respond === 1 ? '1 offer needs your answer' : `${respond} offers need your answer`,
+          'Open one to see the stops, then accept or decline.',
+        ]
+      : awaiting > 0
+        ? [
+            'Waiting for dispatch',
+            `${awaiting === 1 ? '1 order you accepted is' : `${awaiting} orders you accepted are`} waiting for dispatch to send ${awaiting === 1 ? 'it' : 'them'} out.`,
+          ]
+        : upcoming > 0
+          ? ['Next job ready', 'Open it from Up next to start.']
+          : driver?.online
+            ? ['No job right now', "You're online. New offers appear here and on the Orders tab."]
+            : ["You're offline", 'Go online to start getting offers for jobs near you.'];
   return (
-    <section className="border-t border-line px-5 py-4">
+    <div className="flex items-start gap-3">
+      <Inbox className="mt-0.5 h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-ink">{title}</p>
+        <p className="mt-0.5 text-sm text-ink2">{note}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Today's numbers, offers waiting for an answer and the work after this one. The desktop panel and
+ * the phone drawer show the same sections; `flush` drops the panel's side padding inside the drawer.
+ */
+function TodaySections({ groups, driver, flush = false }: { groups: OrderGroups | null; driver: Driver | null; flush?: boolean }) {
+  if (!groups) return null;
+  const { current, respond, upcoming, completedToday } = groups;
+  const active = upcoming.length + (current ? 1 : 0);
+  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : '–';
+  return (
+    <>
+      <PanelSection title="Today" flush={flush}>
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          <Stat label="Active" value={String(active)} />
+          <Stat label="Completed" value={String(completedToday.length)} />
+          <Stat label="Earned" value={earned} />
+        </dl>
+      </PanelSection>
+
+      {respond.length > 0 && (
+        <PanelSection title="Needs your response" count={respond.length} flush={flush}>
+          <OrderRows orders={respond} />
+        </PanelSection>
+      )}
+
+      {upcoming.length > 0 && (
+        <PanelSection title="Up next" count={upcoming.length} flush={flush}>
+          <OrderRows orders={upcoming.slice(0, 5)} />
+          <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
+            All orders <ArrowRight className="h-4 w-4" />
+          </Link>
+        </PanelSection>
+      )}
+    </>
+  );
+}
+
+function PanelSection({ title, count, flush = false, children }: { title: string; count?: number; flush?: boolean; children: ReactNode }) {
+  return (
+    <section className={`border-t border-line ${flush ? 'py-3' : 'px-5 py-4'}`}>
       <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
         {title}
         {count != null && <span className="rounded-full bg-card px-1.5 text-[11px] text-ink2">{count}</span>}
@@ -351,6 +392,7 @@ function OrderRows({ orders }: { orders: Order[] }) {
               <div className="min-w-0 flex-1">
                 <p className="font-mono text-xs font-semibold text-ink">{orderNumber(o)}</p>
                 <p className="truncate text-sm text-ink2">{last ? `To ${placeTitle(last)}` : 'No stops yet'}</p>
+                <OfferExpiry order={o} className="mt-0.5" />
               </div>
               <Badge tone={pill.tone}>{pill.label}</Badge>
               <ChevronRight className="h-4 w-4 shrink-0 text-muted" />

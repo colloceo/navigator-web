@@ -18,6 +18,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { EntityDetails } from "../../components/EntityDetails";
+import { OfferExpiry, useOfferExpired } from "../../components/OfferExpiry";
 import { OrderMap } from "../../components/maps/OrderMap";
 import { StopsRail } from "../../components/OrderCard";
 import { ProofCapture } from "../../components/ProofCapture";
@@ -103,6 +104,7 @@ export function OrderDetailPage() {
   const inProgress = !!order && isInProgress(order) && !isFinishedOrder(order);
   useFastLocation(inProgress && !!driver?.online);
   const offer = useOfferActions(order ?? null);
+  const offerExpired = useOfferExpired(order ?? null);
 
   const [step, setStep] = useState<Step>({ kind: "closed" });
   const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
@@ -651,6 +653,8 @@ export function OrderDetailPage() {
         {!finished && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-0 lg:mt-auto lg:rounded-b-2xl lg:border-x-0 lg:border-b-0">
             {respond ? (
+              <>
+              <OfferExpiry order={order} className="mb-2 justify-center" />
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -669,7 +673,7 @@ export function OrderDetailPage() {
                 <button
                   type="button"
                   className="btn-primary py-3"
-                  disabled={!!offer.busy}
+                  disabled={!!offer.busy || offerExpired}
                   onClick={async () => {
                     const res = await offer.accept();
                     if (res) {
@@ -684,6 +688,7 @@ export function OrderDetailPage() {
                   Accept
                 </button>
               </div>
+              </>
             ) : notStarted ? (
               <button
                 type="button"

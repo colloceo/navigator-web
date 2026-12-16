@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { DriverWorkProvider, useDriverWork } from '../../contexts/DriverWorkContext';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
 import { InstallBanner } from './InstallBanner';
@@ -15,7 +16,38 @@ const TABS = [
 ];
 
 export function AppShell() {
+  return (
+    <DriverWorkProvider>
+      <Shell />
+    </DriverWorkProvider>
+  );
+}
+
+/** What each tab is waiting on: offers to answer on Orders, unread messages on Chat. */
+function useTabCounts(): Record<string, number> {
+  const { groups, chatUnread } = useDriverWork();
+  return { '/orders': groups?.respond.length ?? 0, '/chat': chatUnread };
+}
+
+function countLabel(to: string, count: number) {
+  return to === '/orders'
+    ? `${count} ${count === 1 ? 'order needs' : 'orders need'} your response`
+    : `${count} unread ${count === 1 ? 'message' : 'messages'}`;
+}
+
+function CountBadge({ to, count, className = '' }: { to: string; count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span className={`min-w-[18px] rounded-full bg-bad px-1.5 text-center text-[11px] font-bold leading-[18px] text-white ${className}`}>
+      <span aria-hidden="true">{count > 9 ? '9+' : count}</span>
+      <span className="sr-only">{countLabel(to, count)}</span>
+    </span>
+  );
+}
+
+function Shell() {
   const { driver } = useAuth();
+  const counts = useTabCounts();
   const location = useLocation();
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
@@ -43,7 +75,8 @@ export function AppShell() {
               }
             >
               <Icon className="h-[18px] w-[18px]" />
-              {label === 'Dash' ? 'Dashboard' : label}
+              <span className="flex-1">{label === 'Dash' ? 'Dashboard' : label}</span>
+              <CountBadge to={to} count={counts[to] ?? 0} />
             </NavLink>
           ))}
         </nav>
@@ -75,7 +108,10 @@ export function AppShell() {
                 to={to}
                 className={({ isActive }) => `flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
               >
-                <Icon className="h-[22px] w-[22px]" />
+                <span className="relative">
+                  <Icon className="h-[22px] w-[22px]" />
+                  <CountBadge to={to} count={counts[to] ?? 0} className="absolute -right-3 -top-1.5" />
+                </span>
                 {label}
               </NavLink>
             ))}
