@@ -80,11 +80,12 @@ export function OrderCard({ order, footer, hero = false }: { order: Order; foote
       <Link to={`/orders/${order.id}`} className="block p-4 hover:bg-card/60">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate font-mono text-[13px] font-semibold text-ink">{orderNumber(order)}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
-              <Clock className="h-3 w-3" />
-              {dayLabel(order.scheduled_at || order.created_at)}
+            {/* When comes first; the order number is for talking to dispatch, so it sits underneath. */}
+            <p className="flex items-center gap-1.5 text-[15px] font-semibold text-ink lg:text-sm">
+              <Clock className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+              <span className="truncate">{dayLabel(order.scheduled_at || order.created_at)}</span>
             </p>
+            <p className="mt-0.5 truncate font-mono text-xs text-muted">{orderNumber(order)}</p>
           </div>
           <div className="flex items-center gap-1.5">
             <Badge tone={pill.tone}>{pill.label}</Badge>

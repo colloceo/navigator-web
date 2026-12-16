@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useApi, useAuth } from '../../contexts/AuthContext';
 import { DriverWorkProvider, useDriverWork } from '../../contexts/DriverWorkContext';
+import { useQueueSync } from '../../services/statusQueue';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
 import { ToastProvider } from '../ui/Toast';
@@ -46,6 +47,15 @@ function CountBadge({ to, count, className = '' }: { to: string; count: number; 
       <span className="sr-only">{countLabel(to, count)}</span>
     </span>
   );
+}
+
+/** Sends status changes saved with no signal once it returns, then refreshes the orders. */
+function QueueSync() {
+  const api = useApi();
+  const { driver } = useAuth();
+  const { orders } = useDriverWork();
+  useQueueSync(api, driver?.id, () => void orders.reload(true));
+  return null;
 }
 
 function Shell() {
@@ -109,7 +119,7 @@ function Shell() {
               <NavLink
                 key={to}
                 to={to}
-                className={({ isActive }) => `flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
+                className={({ isActive }) => `flex flex-col items-center justify-center gap-1 text-[12px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
               >
                 <span className="relative">
                   <Icon className="h-[22px] w-[22px]" />
@@ -122,6 +132,7 @@ function Shell() {
         </nav>
       )}
       <InstallBanner />
+      <QueueSync />
     </div>
   );
 }

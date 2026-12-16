@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Camera, Loader2, QrCode, RotateCcw, Signature, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, CloudOff, Loader2, QrCode, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import { useApi } from '../contexts/AuthContext';
 import type { Activity } from '../types';
 import { photoToBase64, stripDataUrl } from '../utils/image';
@@ -7,6 +7,22 @@ import { SignaturePad, type SignaturePadHandle } from './SignaturePad';
 import { ErrorNote } from './ui/ErrorNote';
 
 type Method = 'photo' | 'signature' | 'scan';
+
+/** Whether the browser thinks it has a connection. */
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
 
 export function proofMethodOf(activity: Activity): Method {
   const value = String(activity.pod_method ?? '').toLowerCase();
@@ -36,6 +52,7 @@ export function ProofCapture({ orderId, activity, onCaptured }: { orderId: strin
   const padRef = useRef<SignaturePadHandle>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const { icon: Icon, text } = TITLES[method];
+  const online = useOnline();
 
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -79,6 +96,12 @@ export function ProofCapture({ orderId, activity, onCaptured }: { orderId: strin
 
   return (
     <div className="space-y-4">
+      {!online && (
+        <p role="status" className="flex items-start gap-2 rounded-lg bg-warn/10 px-3 py-2 text-sm font-semibold text-warn">
+          <CloudOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          Proof needs signal to send. Photos and signatures are not saved for later, so wait for signal before you finish this step.
+        </p>
+      )}
       <div className="flex items-center gap-3 rounded-xl bg-accent/10 p-3 text-sm text-ink">
         <Icon className="h-5 w-5 shrink-0 text-accent" />
         <span>

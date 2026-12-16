@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -22,6 +22,8 @@ import {
 import { EntityDetails } from "../../components/EntityDetails";
 import { JobDoneSheet } from "../../components/JobDoneSheet";
 import { OfferExpiry, useOfferExpired } from "../../components/OfferExpiry";
+import { QueuedNote } from "../../components/QueuedNote";
+import { QUEUED, SAVED_NOTE, send as sendOrSave, useStatusQueue } from "../../services/statusQueue";
 import { OrderMap } from "../../components/maps/OrderMap";
 import { StopsRail } from "../../components/OrderCard";
 import { ProofCapture } from "../../components/ProofCapture";
@@ -110,6 +112,17 @@ export function OrderDetailPage() {
   useFastLocation(inProgress && !!driver?.online);
   const offer = useOfferActions(order ?? null);
   const offerExpired = useOfferExpired(order ?? null);
+  // Saved changes for this order: once they reach the server, show the order as it now is.
+  const queued = useStatusQueue(id);
+  const waitingCount = useRef(queued.items.length);
+  useEffect(() => {
+    if (waitingCount.current > 0 && queued.items.length === 0) {
+      void reload(true);
+      if (!queued.failed.length) toast.show("Signal is back. Your saved update was sent.");
+    }
+    waitingCount.current = queued.items.length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queued.items.length, reload]);
 
   const [step, setStep] = useState<Step>({ kind: "closed" });
   const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
@@ -195,13 +208,24 @@ export function OrderDetailPage() {
     const before = destination;
     const doneKind = stopKind;
     const earnedBefore = driver?.today_earnings;
-    const updated = await run(activity.code, () =>
-      api<Order>(`orders/${id}/update-activity`, {
-        method: "POST",
+    const label = activityDone(activity, doneKind);
+    const sent = await run(activity.code, () =>
+      sendOrSave<Order>(api, {
+        orderId: id,
+        kind: "activity",
+        path: `orders/${id}/update-activity`,
         body: { activity, ...(proofId ? { proof: proofId } : {}) },
+        label,
       }),
     );
-    if (updated === undefined) return;
+    if (sent === undefined) return;
+    // No signal: the change is saved on the phone and sent when signal returns.
+    if (sent === QUEUED) {
+      close();
+      toast.show(`${label}. ${SAVED_NOTE}.`, { tone: "info" });
+      return;
+    }
+    const updated = sent;
     applyOrder(updated);
     reloadDriver().catch(() => undefined);
     if (updated?.status === "completed") {
@@ -279,6 +303,11 @@ export function OrderDetailPage() {
 
   const openStatusUpdate = async () => {
     if (!order) return;
+    // The next step depends on the saved one reaching the server first.
+    if (queued.items.length) {
+      toast.show("Your last update is still waiting for signal. It sends by itself.", { tone: "info" });
+      return;
+    }
     const list = await run("next", () => nextActivities(order));
     if (!list) return;
     if (list.some((a) => a.code === "dispatched")) {
@@ -694,6 +723,7 @@ export function OrderDetailPage() {
         </div>
         {!finished && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-0 lg:mt-auto lg:rounded-b-2xl lg:border-x-0 lg:border-b-0">
+            <QueuedNote orderId={id} className="mb-2" />
             {respond ? (
               <>
               <OfferExpiry order={order} className="mb-2 justify-center" />
@@ -720,8 +750,12 @@ export function OrderDetailPage() {
                   onClick={async () => {
                     const res = await offer.accept();
                     if (res) {
-                      applyOrder(typeof res === "object" ? res : null);
-                      toast.show(stops[0] ? `Accepted. Head to pickup: ${placeTitle(stops[0])}` : "Accepted.");
+                      if (res === "queued") {
+                        toast.show(`Accepted. ${SAVED_NOTE}.`, { tone: "info" });
+                      } else {
+                        applyOrder(typeof res === "object" ? res : null);
+                        toast.show(stops[0] ? `Accepted. Head to pickup: ${placeTitle(stops[0])}` : "Accepted.");
+                      }
                     }
                   }}
                 >
@@ -751,7 +785,7 @@ export function OrderDetailPage() {
                 type="button"
                 className="btn-primary w-full py-3.5 text-[15px]"
                 disabled={!!busy}
-                onClick={onlyStep ? () => chooseActivity(onlyStep) : openStatusUpdate}
+                onClick={onlyStep && !queued.items.length ? () => chooseActivity(onlyStep) : openStatusUpdate}
               >
                 {busy ? (
                   <Loader2 className="h-5 w-5 animate-spin" />
@@ -978,7 +1012,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-card px-2 py-2">
       <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className="text-sm font-bold text-ink">{value}</dd>
+      <dd className="text-[17px] font-bold tabular-nums text-ink lg:text-base">{value}</dd>
     </div>
   );
 }
