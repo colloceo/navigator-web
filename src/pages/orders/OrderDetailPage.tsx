@@ -105,6 +105,7 @@ export function OrderDetailPage() {
   const offer = useOfferActions(order ?? null);
 
   const [step, setStep] = useState<Step>({ kind: "closed" });
+  const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -393,6 +394,37 @@ export function OrderDetailPage() {
           </div>
         )}
 
+        <div
+          className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-card p-1 lg:hidden"
+          role="tablist"
+          aria-label="Order sections"
+        >
+          {(
+            [
+              ["stops", `Stops (${stops.length})`],
+              ["details", "Details"],
+              ["more", "More"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mobileTab === key}
+              onClick={() => setMobileTab(key)}
+              className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+                mobileTab === key
+                  ? "bg-sheet text-ink shadow-sm"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className={mobileTab === "stops" ? "contents" : "hidden lg:contents"}>
+
         {!finished && destination && (
           <section className="section-card p-4">
             <div className="flex items-center justify-between gap-2">
@@ -472,6 +504,9 @@ export function OrderDetailPage() {
             callable
           />
         </section>
+        </div>
+
+        <div className={mobileTab === "details" ? "contents" : "hidden lg:contents"}>
 
         {customer?.name && (
           <section className="section-card p-4">
@@ -589,7 +624,9 @@ export function OrderDetailPage() {
               ))}
           </dl>
         </section>
+        </div>
 
+        <div className={mobileTab === "more" ? "contents" : "hidden lg:contents"}>
         <nav
           className="section-card divide-y divide-line"
           aria-label="More about this order"
@@ -610,6 +647,7 @@ export function OrderDetailPage() {
             label="Comments"
           />
         </nav>
+        </div>
         {!finished && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-0 lg:mt-auto lg:rounded-b-2xl lg:border-x-0 lg:border-b-0">
             {respond ? (
