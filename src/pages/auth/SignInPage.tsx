@@ -86,14 +86,10 @@ export function SignInPage() {
   return (
     <AuthLayout>
       <div>
-        {channel ? (
+        {channel && (
           <button type="button" onClick={() => setChannel(null)} className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-ink2 hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Change {isEmail(identity) ? 'email' : 'number'}
           </button>
-        ) : (
-          <Link to="/welcome" className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-ink2 hover:text-ink">
-            <ArrowLeft className="h-4 w-4" /> Back
-          </Link>
         )}
 
         <img src="/brand/drive-mark.png" alt="" className="mx-auto mt-6 h-11 w-11 lg:hidden" />
