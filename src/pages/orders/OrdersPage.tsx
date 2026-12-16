@@ -4,6 +4,8 @@ import { Check, ChevronDown, Inbox, Loader2, RefreshCw, X } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
 import { OfferExpiry, useOfferExpired } from '../../components/OfferExpiry';
 import { OrderCard } from '../../components/OrderCard';
+import { QueuedNote } from '../../components/QueuedNote';
+import { useStatusQueue } from '../../services/statusQueue';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
@@ -145,6 +147,7 @@ function RespondButtons({ order, onDone }: { order: Order; onDone: (id: string) 
   const navigate = useNavigate();
   const { accept, decline, busy, error } = useOfferActions(order);
   const expired = useOfferExpired(order);
+  const queued = useStatusQueue(order.id);
   return (
     <div>
       <OfferExpiry order={order} className="mb-2" />
@@ -152,10 +155,20 @@ function RespondButtons({ order, onDone }: { order: Order; onDone: (id: string) 
         <button type="button" className="btn-quiet" disabled={!!busy} onClick={async () => (await decline()) && onDone(order.id)}>
           {busy === 'decline' ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Decline
         </button>
-        <button type="button" className="btn-primary" disabled={!!busy || expired} onClick={async () => (await accept()) && navigate(`/orders/${order.id}`)}>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={!!busy || expired || queued.items.length > 0}
+          onClick={async () => {
+            const res = await accept();
+            // Saved with no signal: stay here; the note below says it will send.
+            if (res && res !== 'queued') navigate(`/orders/${order.id}`);
+          }}
+        >
           {busy === 'accept' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Accept
         </button>
       </div>
+      <QueuedNote orderId={order.id} className="mt-2" />
       {error && <p className="mt-2 text-xs text-bad">{error}</p>}
     </div>
   );

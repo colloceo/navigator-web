@@ -53,7 +53,8 @@
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+    /* Phones: at least 48 px tall and 15 px text, easy to hit and read in a moving vehicle. */
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-[15px] font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed lg:min-h-[40px] lg:text-sm;
   }
   .btn-primary {
     @apply btn bg-accent text-on-accent hover:bg-accent/90;

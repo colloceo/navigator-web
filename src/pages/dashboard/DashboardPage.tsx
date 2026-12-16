@@ -1,11 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, MapPinCheck, Navigation, Phone, X } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
 import { OfferExpiry } from '../../components/OfferExpiry';
 import { OnlineToggle } from '../../components/OnlineToggle';
+import { QueuedNote } from '../../components/QueuedNote';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
 import { StopsRail } from '../../components/OrderCard';
@@ -13,10 +14,32 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useDriverWork } from '../../contexts/DriverWorkContext';
 import { useDriverLocation, useFastLocation } from '../../contexts/LocationContext';
 import { useOrderRoute } from '../../hooks/useOrderRoute';
-import { greeting, mapsDirectionsUrl, money, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
+import { greeting, mapsDirectionsUrl, money, orderNumber, orderStops, placeLatLng, placeLine, placeTitle } from '../../utils/format';
 import type { Driver, Order } from '../../types';
 import { orderPill, type OrderGroups } from '../../utils/orderGroups';
-import { formatDistance, formatDuration } from '../../utils/route';
+import { formatDistance, formatDuration, haversine } from '../../utils/route';
+
+/** How close counts as "arrived", in metres. */
+const ARRIVE_M = 100;
+const ARRIVALS_KEY = 'silica_drive_arrivals_seen';
+
+/** Stops already announced this session, so the prompt shows once per stop and never nags. */
+function arrivalSeen(key: string): boolean {
+  try {
+    return (JSON.parse(sessionStorage.getItem(ARRIVALS_KEY) ?? '[]') as string[]).includes(key);
+  } catch {
+    return false;
+  }
+}
+
+function markArrivalSeen(key: string) {
+  try {
+    const seen = (JSON.parse(sessionStorage.getItem(ARRIVALS_KEY) ?? '[]') as string[]).slice(-50);
+    sessionStorage.setItem(ARRIVALS_KEY, JSON.stringify([...seen, key]));
+  } catch {
+    // Private mode: the prompt may show again after a reload, which is harmless.
+  }
+}
 
 export function DashboardPage() {
   const { driver } = useAuth();
@@ -37,6 +60,20 @@ export function DashboardPage() {
   // Phones: the panel under the map collapses to one line so the map can take the screen.
   const [collapsed, setCollapsed] = useState(false);
   const [drawerTab, setDrawerTab] = useState<'job' | 'stops' | 'customer' | 'today'>('job');
+
+  // Arrival: within ARRIVE_M of the current stop, open the drawer on the job once per stop.
+  const target = placeLatLng(destination);
+  const near = !!(current && position && target && haversine(position, target) <= ARRIVE_M);
+  const arrivalKey = current && destination ? `${current.id}:${destination.id ?? route.currentStop}` : null;
+  const [arrived, setArrived] = useState<string | null>(null);
+  useEffect(() => {
+    if (!near || !arrivalKey || arrivalSeen(arrivalKey)) return;
+    markArrivalSeen(arrivalKey);
+    setArrived(arrivalKey);
+    setCollapsed(false);
+    setDrawerTab('job');
+    navigator.vibrate?.(120);
+  }, [near, arrivalKey]);
   const [dragOffset, setDragOffset] = useState(0);
   const dragging = useRef(false);
   const touchY = useRef<number | null>(null);
@@ -180,6 +217,21 @@ export function DashboardPage() {
             </div>
 
             <div className={drawerTab === 'job' ? 'block' : 'hidden lg:block'}>
+              <QueuedNote className="mb-3" />
+              {arrived === arrivalKey && arrivalKey && (
+                <div role="status" className="mb-3 rounded-xl border border-accent/40 bg-accent/10 p-3">
+                  <div className="flex items-start gap-2">
+                    <MapPinCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+                    <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-ink">You've arrived at {placeTitle(destination)}</p>
+                    <button type="button" onClick={() => setArrived(null)} aria-label="Dismiss" className="-m-1 rounded-lg p-1.5 text-muted hover:text-ink">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <Link to={`/orders/${current.id}`} className="btn-primary mt-3 w-full">
+                    Next step <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                   Stop {route.currentStop + 1} of {stops.length}
@@ -390,8 +442,8 @@ function OrderRows({ orders }: { orders: Order[] }) {
           <li key={o.id}>
             <Link to={`/orders/${o.id}`} className="flex items-center gap-3 rounded px-2 py-2.5 hover:bg-card">
               <div className="min-w-0 flex-1">
-                <p className="font-mono text-xs font-semibold text-ink">{orderNumber(o)}</p>
-                <p className="truncate text-sm text-ink2">{last ? `To ${placeTitle(last)}` : 'No stops yet'}</p>
+                <p className="truncate text-[15px] font-semibold text-ink lg:text-sm">{last ? `To ${placeTitle(last)}` : 'No stops yet'}</p>
+                <p className="font-mono text-xs text-muted">{orderNumber(o)}</p>
                 <OfferExpiry order={o} className="mt-0.5" />
               </div>
               <Badge tone={pill.tone}>{pill.label}</Badge>
@@ -407,8 +459,10 @@ function OrderRows({ orders }: { orders: Order[] }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-card px-2 py-2.5">
-      <dt className="text-[11px] font-medium text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm font-bold text-ink">{value}</dd>
+      <dt className="text-xs font-medium text-muted">{label}</dt>
+      {/* Read at a glance while driving: the numbers are the biggest text in the drawer. */}
+      {/* Long values (money) step down one size so they stay on one line in a third of a phone. */}
+      <dd className={`mt-0.5 whitespace-nowrap font-bold leading-tight tabular-nums text-ink ${value.length > 8 ? 'text-[15px] lg:text-sm' : 'text-[17px] lg:text-base'}`}>{value}</dd>
     </div>
   );
 }

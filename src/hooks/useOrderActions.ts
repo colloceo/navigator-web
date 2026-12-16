@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApi, useAuth } from '../contexts/AuthContext';
 import type { Order } from '../types';
+import { QUEUED, send } from '../services/statusQueue';
 import { orderVariant } from '../utils/orderGroups';
 
 /** Accept or decline an offer or an assignment, the way the phone app does. */
@@ -10,7 +11,8 @@ export function useOfferActions(order: Order | null) {
   const [busy, setBusy] = useState<'accept' | 'decline' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (kind: 'accept' | 'decline'): Promise<Order | true | null> => {
+  /** `'queued'`: accepted with no signal, saved on the phone and sent when signal returns. */
+  const run = async (kind: 'accept' | 'decline'): Promise<Order | true | 'queued' | null> => {
     if (!order) return null;
     setBusy(kind);
     setError(null);
@@ -18,9 +20,14 @@ export function useOfferActions(order: Order | null) {
     try {
       if (kind === 'accept') {
         // Assignments are accepted; ad-hoc offers are claimed by starting them with `assign`.
-        return pending
-          ? await api<Order>(`orders/${order.id}/accept-assignment`, { method: 'POST', body: {} })
-          : await api<Order>(`orders/${order.id}/start`, { method: 'POST', body: { assign: driver?.id } });
+        const res = await send<Order>(api, {
+          orderId: order.id,
+          kind: 'accept',
+          path: pending ? `orders/${order.id}/accept-assignment` : `orders/${order.id}/start`,
+          body: pending ? {} : { assign: driver?.id },
+          label: 'Accept',
+        });
+        return res === QUEUED ? 'queued' : res;
       }
       await api(`orders/${order.id}/${pending ? 'decline-assignment' : 'decline-ping'}`, { method: 'POST', body: {} });
       return true;
