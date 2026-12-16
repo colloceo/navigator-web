@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Building2, Camera, Check, ChevronRight, ExternalLink, Loader2, LogOut, Monitor, Moon, Sun, Trash2, Truck } from 'lucide-react';
+import { Bell, Building2, Camera, Check, ChevronRight, ExternalLink, Loader2, LogOut, Monitor, Moon, Sun, Trash2, Truck } from 'lucide-react';
 import { PageHeader } from '../../components/layout/AppShell';
 import { Avatar } from '../../components/ui/Avatar';
 import { ErrorNote } from '../../components/ui/ErrorNote';
@@ -7,6 +7,7 @@ import { Sheet } from '../../components/ui/Sheet';
 import { useAppearance, type ThemeMode } from '../../contexts/AppearanceContext';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 import { useDriverOrders } from '../../hooks/useDriverOrders';
+import { useDriverPush } from '../../hooks/useDriverPush';
 import { useResource } from '../../hooks/useResource';
 import { asList } from '../../services/api';
 import { uploadBase64 } from '../../services/files';
@@ -32,6 +33,7 @@ export function AccountPage() {
   const { driver, signOut, reloadDriver } = useAuth();
   const api = useApi();
   const { mode, setMode } = useAppearance();
+  const push = useDriverPush();
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState<Field | null>(null);
   const [photoSheet, setPhotoSheet] = useState(false);
@@ -131,6 +133,42 @@ export function AccountPage() {
                   </button>
                 ))}
               </div>
+            </div>
+          </section>
+
+          <section className="section-card divide-y divide-line">
+            <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Notifications</h2>
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
+              <div className="flex min-w-0 items-center gap-3">
+                <Bell className="h-4 w-4 shrink-0 text-muted" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink">Push alerts for new deliveries</p>
+                  <p className="text-xs text-muted">
+                    {push.state === 'denied'
+                      ? 'Blocked in browser settings.'
+                      : push.state === 'unavailable'
+                        ? 'Not available on this device.'
+                        : push.state === 'on'
+                          ? 'On — you will get alerts even in the background.'
+                          : 'Off — turn on to get alerts for new or updated jobs.'}
+                  </p>
+                  {push.error && <p className="mt-1 text-xs text-rose-500">{push.error}</p>}
+                </div>
+              </div>
+              {push.state === 'on' || push.state === 'off' ? (
+                <button
+                  type="button"
+                  disabled={push.busy}
+                  onClick={() => (push.state === 'on' ? void push.disable() : void push.enable())}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    push.state === 'on'
+                      ? 'border border-line bg-card text-ink'
+                      : 'bg-accent text-on-accent'
+                  }`}
+                >
+                  {push.busy ? 'Saving…' : push.state === 'on' ? 'Turn off' : 'Turn on'}
+                </button>
+              ) : null}
             </div>
           </section>
 

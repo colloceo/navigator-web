@@ -43,17 +43,35 @@ export function DashboardPage() {
 
   // Phones: the panel under the map collapses to one line so the map can take the screen.
   const [collapsed, setCollapsed] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'job' | 'stops' | 'customer'>('job');
+  const [dragOffset, setDragOffset] = useState(0);
+  const dragging = useRef(false);
   const touchY = useRef<number | null>(null);
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => {
       touchY.current = e.touches[0].clientY;
+      dragging.current = true;
+    },
+    onTouchMove: (e: React.TouchEvent) => {
+      if (touchY.current == null) return;
+      const dy = e.touches[0].clientY - touchY.current;
+      // Allow smooth finger tracking in the valid direction with slight resistance.
+      const clamped = collapsed ? Math.min(0, Math.max(-140, dy)) : Math.max(0, Math.min(180, dy));
+      setDragOffset(clamped);
     },
     onTouchEnd: (e: React.TouchEvent) => {
+      dragging.current = false;
       if (touchY.current == null) return;
       const dy = e.changedTouches[0].clientY - touchY.current;
       touchY.current = null;
-      if (dy > 30) setCollapsed(true);
-      else if (dy < -30) setCollapsed(false);
+      setDragOffset(0);
+      if (dy > 36) setCollapsed(true);
+      else if (dy < -36) setCollapsed(false);
+    },
+    onTouchCancel: () => {
+      dragging.current = false;
+      touchY.current = null;
+      setDragOffset(0);
     },
   };
   const isDesktop = useIsDesktop();
@@ -97,7 +115,12 @@ export function DashboardPage() {
 
       {/* Phones: a sheet under the map, never over it (Google's logo and terms must stay visible); the
           container's map-coloured background fills its rounded corners. Desktop: a card floating top-right. */}
-      <aside className="z-10 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl">
+      <aside
+        style={dragOffset ? { transform: `translateY(${dragOffset}px)` } : undefined}
+        className={`z-10 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl ${
+          dragOffset ? '' : 'transition-transform duration-200 ease-out'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -130,40 +153,102 @@ export function DashboardPage() {
             {collapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
           </button>
         </div>
-        <div className={collapsed ? 'hidden' : 'lg:p-5'}>
+        <div
+          className={`grid transition-[grid-template-rows] duration-200 ease-out lg:block ${
+            collapsed ? 'grid-rows-[0fr] lg:hidden' : 'grid-rows-[1fr]'
+          }`}
+        >
+        <div className="min-h-0 overflow-hidden lg:p-5">
         {current && destination ? (
           <div>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
-                Stop {route.currentStop + 1} of {stops.length}
-              </p>
-              <Badge tone={orderPill(current).tone}>{orderPill(current).label}</Badge>
+            <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-card p-1 lg:hidden" role="tablist" aria-label="Job drawer sections">
+              {(
+                [
+                  ['job', 'Job'],
+                  ['stops', `Stops (${stops.length})`],
+                  ['customer', 'Customer'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={drawerTab === key}
+                  onClick={() => setDrawerTab(key)}
+                  className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                    drawerTab === key ? 'bg-sheet text-ink shadow-sm' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <p className="mt-1.5 text-lg font-bold leading-snug text-ink">{placeTitle(destination)}</p>
-            {placeLine(destination) && <p className="text-sm text-ink2">{placeLine(destination)}</p>}
 
-            <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-              <Stat label="ETA" value={formatDuration(route.etaSeconds)} />
-              <Stat label="Left" value={formatDistance(route.distanceRemaining)} />
-              <Stat label="Done" value={`${route.progress}%`} />
-            </dl>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
-              <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${route.progress}%` }} />
-            </div>
-            <p className="mt-3 font-mono text-xs text-muted">{orderNumber(current)}</p>
+            <div className={drawerTab === 'job' ? 'block' : 'hidden lg:block'}>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  Stop {route.currentStop + 1} of {stops.length}
+                </p>
+                <Badge tone={orderPill(current).tone}>{orderPill(current).label}</Badge>
+              </div>
+              <p className="mt-1.5 text-lg font-bold leading-snug text-ink">{placeTitle(destination)}</p>
+              {placeLine(destination) && <p className="text-sm text-ink2">{placeLine(destination)}</p>}
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {directions ? (
-                <a href={directions} target="_blank" rel="noreferrer" className="btn-primary">
-                  <Navigation className="h-4 w-4" /> Navigate
-                </a>
-              ) : (
-                <span />
-              )}
-              <Link to={`/orders/${current.id}`} className="btn-quiet">
-                Details <ArrowRight className="h-4 w-4" />
-              </Link>
+              <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <Stat label="ETA" value={formatDuration(route.etaSeconds)} />
+                <Stat label="Left" value={formatDistance(route.distanceRemaining)} />
+                <Stat label="Done" value={`${route.progress}%`} />
+              </dl>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
+                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${route.progress}%` }} />
+              </div>
+              <p className="mt-3 font-mono text-xs text-muted">{orderNumber(current)}</p>
+
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {directions ? (
+                  <a href={directions} target="_blank" rel="noreferrer" className="btn-primary">
+                    <Navigation className="h-4 w-4" /> Navigate
+                  </a>
+                ) : (
+                  <span />
+                )}
+                <Link to={`/orders/${current.id}`} className="btn-quiet">
+                  Details <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
             </div>
+
+            {drawerTab === 'stops' && (
+              <div className="max-h-56 overflow-y-auto lg:hidden">
+                <StopsRail order={current} current={route.currentStop} callable />
+              </div>
+            )}
+
+            {drawerTab === 'customer' && (
+              <div className="py-2 lg:hidden">
+                {customer?.name ? (
+                  <div className="flex items-center gap-3">
+                    <Avatar name={customer.name} src={customer.photo_url} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{customer.name}</p>
+                      {customer.phone && <p className="truncate text-xs text-muted">{customer.phone}</p>}
+                    </div>
+                    {customer.phone && (
+                      <a href={`tel:${customer.phone}`} aria-label="Call customer" className="btn-quiet px-3 py-2">
+                        <Phone className="h-4 w-4" />
+                      </a>
+                    )}
+                    {customer.email && (
+                      <a href={`mailto:${customer.email}`} aria-label="Email customer" className="btn-quiet px-3 py-2">
+                        <Mail className="h-4 w-4" />
+                      </a>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted">No customer contact on this order.</p>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex items-start gap-3">
@@ -183,6 +268,7 @@ export function DashboardPage() {
             </div>
           </div>
         )}
+        </div>
         </div>
 
         {/* Desktop: fill the panel with what a driver needs next */}
