@@ -8,6 +8,9 @@ export type TdStudent = {
   student_uuid: string;
   student_public_id?: string | null;
   full_name?: string | null;
+  preferred_name?: string | null;
+  photo_url?: string | null;
+  birthday_today?: boolean;
   grade?: string | null;
   classroom?: string | null;
   medical_notes?: string | null;
@@ -51,6 +54,7 @@ export type TdTrip = {
   vehicle_plate?: string | null;
   vehicle_name?: string | null;
   direction: 'pickup' | 'dropoff';
+  trip_date?: string | null;
   status: 'scheduled' | 'in_progress' | 'completed' | 'cancelled' | string;
   scheduled_start_at?: string | null;
   started_at?: string | null;

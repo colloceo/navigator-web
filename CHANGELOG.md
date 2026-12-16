@@ -20,6 +20,8 @@ The organisation now chooses which interface its drivers get, and the first new 
   - an alerts inbox, and browser push notifications for: trip ready, child not riding, a parent's message, trip cancelled, gate moved.
 - The service worker now also loads `public/tinydrop-push.js` (push and notification taps).
 - **Read aloud:** the phone reads the next stop, the arrival at each gate and every handover. It is off until the driver turns it on, from Today or the speaker button on the trip screen.
+- **Messages history:** earlier days' chats, kept 90 days, sit under today's. Past and finished rides are read-only, the same as in the parent app.
+- **Children:** photo or initials avatar, preferred name and a birthday 🎂, plus a birthday line in read-aloud.
 - **Bus cards:**
   - the driver scans a child's card (camera or typed number) to confirm the child got on at home in the morning, and siblings are scanned in turn;
   - a card for another gate is refused by name;

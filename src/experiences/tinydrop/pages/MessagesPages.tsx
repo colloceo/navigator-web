@@ -1,14 +1,73 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Send } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Lock, Send } from 'lucide-react';
 import { useChannel } from '../../../contexts/RealtimeContext';
 import { useExperience } from '../../../contexts/ExperienceContext';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { useTrip } from '../hooks';
+import { Avatar } from '../components/Avatar';
 import { TdPageHeader, useShell } from '../TinyDropShell';
 import { firstName, gateName, timeOf, tripLabel, useTd, type TdMessage } from '../api';
 
-type ThreadSummary = { student_uuid: string; last: TdMessage; unread: number };
+type ThreadSummary = { student_uuid: string; last: TdMessage; unread: number; open?: boolean };
+
+type ChatDay = {
+  date: string;
+  trips: { trip_id: string; direction: 'pickup' | 'dropoff'; route?: string | null; status: string; threads: number; messages: number; unread: number; open: boolean }[];
+};
+
+function dayLabel(iso: string) {
+  const d = new Date(`${iso}T12:00:00`);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Earlier days' trips with family messages (90 days kept). Read-only: those rides are over. */
+function EarlierChats({ exclude }: { exclude?: string }) {
+  const td = useTd();
+  const [days, setDays] = useState<ChatDay[] | null>(null);
+  useEffect(() => {
+    td<{ days: ChatDay[] }>('chats')
+      .then((res) => setDays(res.days))
+      .catch(() => setDays([]));
+  }, [td]);
+
+  const list = (days ?? []).map((d) => ({ ...d, trips: d.trips.filter((t) => t.trip_id !== exclude && t.messages > 0) })).filter((d) => d.trips.length);
+  if (!list.length) return null;
+  return (
+    <section aria-label="Earlier chats" className="mt-6">
+      <h2 className="px-5 text-[14px] font-bold text-muted">Earlier</h2>
+      {list.map((day) => (
+        <div key={day.date} className="mt-2">
+          <h3 className="px-5 text-[13px] font-bold uppercase tracking-wide text-muted">{dayLabel(day.date)}</h3>
+          <ul className="mx-4 mt-1 divide-y divide-line rounded-2xl border border-line bg-sheet">
+            {day.trips.map((t) => (
+              <li key={t.trip_id}>
+                <Link to={`/school/messages/${t.trip_id}`} className="flex min-h-[60px] items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 text-[16px] font-bold">
+                      {t.direction === 'dropoff' ? 'Afternoon drop-off' : 'Morning pickup'}
+                      {!t.open && <Lock className="h-3.5 w-3.5 text-muted" aria-label="Closed" />}
+                    </p>
+                    <p className="truncate text-[14px] text-ink2">
+                      {t.threads} {t.threads === 1 ? 'family' : 'families'}, {t.messages} {t.messages === 1 ? 'message' : 'messages'}
+                    </p>
+                  </div>
+                  {t.unread > 0 && <span className="min-w-[24px] rounded-full bg-bad px-2 text-center text-[13px] font-bold leading-6 text-white">{t.unread}</span>}
+                  <ChevronRight className="h-5 w-5 text-muted" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
 
 /** Every child on the trip, with the latest message and unread count; tap to open that family's thread. */
 export function MessagesPage() {
@@ -34,10 +93,13 @@ export function MessagesPage() {
       <div>
         <TdPageHeader title="Messages" />
         <p className="px-4 text-[16px] text-ink2">Messages with families open when you have a trip today.</p>
+        <EarlierChats />
       </div>
     );
   }
   if (!trip) return <LoadingSpinner className="min-h-[50dvh]" />;
+  const closed = trip.status === 'completed' || trip.status === 'cancelled';
+  const tripDay = trip.trip_date ? dayLabel(trip.trip_date) : '';
 
   const byStudent = new Map(threads.map((t) => [t.student_uuid, t]));
   const children = trip.stops.filter((s) => s.stop_type === 'home').flatMap((s) => s.students.map((st) => ({ st, stop: s })));
@@ -45,13 +107,14 @@ export function MessagesPage() {
 
   return (
     <div>
-      <TdPageHeader title="Messages" subtitle={`${tripLabel(trip)}, one thread per child`} />
+      <TdPageHeader title="Messages" subtitle={closed ? `${tripDay}, ${tripLabel(trip).toLowerCase()}. Read only: this ride is over.` : `${tripLabel(trip)}, one thread per child`} />
       <ul className="mx-4 mt-2 divide-y divide-line rounded-2xl border border-line bg-sheet">
         {children.map(({ st, stop }) => {
           const t = byStudent.get(st.student_uuid);
           return (
             <li key={st.uuid}>
               <Link to={`/school/messages/${trip.public_id}/${st.student_public_id ?? st.student_uuid}`} className="flex min-h-[64px] items-center gap-3 px-4 py-3">
+                <Avatar name={st.full_name} photoUrl={st.photo_url} size={40} />
                 <div className="min-w-0 flex-1">
                   <p className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-[17px] font-bold">{st.full_name}</span>
@@ -67,6 +130,7 @@ export function MessagesPage() {
           );
         })}
       </ul>
+      {!tripId && <EarlierChats exclude={trip.public_id} />}
     </div>
   );
 }
@@ -153,6 +217,12 @@ export function ThreadPage() {
         <div ref={end} />
       </div>
 
+      {messages !== null && !canSend && (
+        <p className="flex items-center gap-2 border-t border-line bg-sheet px-4 pb-[calc(0.9rem+env(safe-area-inset-bottom))] pt-3 text-[15px] text-ink2">
+          <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          This ride is over, so messages are closed. They are kept for 90 days.
+        </p>
+      )}
       {canSend && (
         <div className="border-t border-line bg-sheet px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3">
           <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-3">

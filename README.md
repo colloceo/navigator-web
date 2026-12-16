@@ -118,6 +118,14 @@ Maps use OpenStreetMap tiles (Leaflet), so no Google key is needed for this inte
 - **With no signal:** the trip carries a short hash of each child's card, never the code itself. A scan is matched on the phone and saved like any other handover, then checked when it is sent.
 - The organisation turns this on or off with "Allow boarding by bus card" in the console.
 
+**Messages:**
+- Today's trip threads are at the top of Messages. Earlier days, kept for 90 days, are listed under them.
+- A thread can be written to only while that child's ride is on. Every other thread opens read-only, with "This ride is over, so messages are closed", which is the same rule as the parent app.
+
+**Children:**
+- Each child shows their photo (or initials), the name they go by, and a 🎂 on their birthday.
+- Read-aloud adds "It's Amani's birthday today."
+
 **No signal (dead zones):**
 - **Saving:** arrivals and handovers are sent straight away when there is signal. With no signal, or no answer within 8 seconds, they are saved on the phone (`td_queue:<driver>` in local storage). The trip screen moves on as if they were sent.
 - **Sending:** saved items go to the server in order when signal returns, when the app comes back to the front, and every 20 seconds.

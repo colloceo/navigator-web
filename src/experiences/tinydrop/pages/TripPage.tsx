@@ -8,6 +8,7 @@ import { HandoverSheet, SchoolHandoverSheet, type HandoverResult } from '../comp
 import { DelaySheet, SosSheet } from '../components/SafetySheets';
 import { SweepSheet } from '../components/SweepSheet';
 import { TripMap } from '../components/TripMap';
+import { Avatar } from '../components/Avatar';
 import { useTrip } from '../hooks';
 import { useShell } from '../TinyDropShell';
 import { applyQueued, SyncStrip, useOfflineQueue } from '../offlineQueue';
@@ -35,10 +36,13 @@ function nextStopLine(trip: TdTrip, stop: TdStop) {
     const onBoard = rollCall(trip).onBoard;
     return `Next stop: ${trip.school_name ?? 'school'}.${trip.direction === 'pickup' && onBoard ? ` ${onBoard} ${onBoard === 1 ? 'child' : 'children'} on board.` : ''}`;
   }
-  const waiting = stop.students.filter((s) => s.status === 'pending').map((s) => firstName(s.full_name));
+  const pending = stop.students.filter((s) => s.status === 'pending');
+  const waiting = pending.map((s) => s.preferred_name || firstName(s.full_name));
   const where = [gateName(stop.label), stop.address ? gateName(stop.address, '') : ''].filter(Boolean).join(', ');
   if (waiting.length === 0) return `Next stop: ${where}. No children waiting.`;
-  return `Next stop: ${where}. ${waiting.length} ${waiting.length === 1 ? 'child' : 'children'}: ${spokenList(waiting)}.`;
+  const birthdays = pending.filter((s) => s.birthday_today).map((s) => s.preferred_name || firstName(s.full_name));
+  const cake = birthdays.length ? ` It's ${spokenList(birthdays)}'s birthday today.` : '';
+  return `Next stop: ${where}. ${waiting.length} ${waiting.length === 1 ? 'child' : 'children'}: ${spokenList(waiting)}.${cake}`;
 }
 
 function ChildRow({ s, trip, unread }: { s: TdStudent; trip: TdTrip; unread: number }) {
@@ -46,9 +50,16 @@ function ChildRow({ s, trip, unread }: { s: TdStudent; trip: TdTrip; unread: num
   const state = s.queued ? { text: `${base.text}, saved, sending when there is signal`, tone: 'text-ink2' } : base;
   return (
     <li className="flex items-center gap-3 py-2.5">
+      <Avatar name={s.full_name} photoUrl={s.photo_url} size={48} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-[17px] font-bold">
           {s.full_name}
+          {s.preferred_name && <span className="text-[14px] font-semibold text-ink2">({s.preferred_name})</span>}
+          {s.birthday_today && (
+            <span className="text-[16px]" role="img" aria-label="Birthday today">
+              🎂
+            </span>
+          )}
           {s.medical_notes && <HeartPulse className="h-4 w-4 shrink-0 text-bad" aria-label={`Medical note: ${s.medical_notes}`} />}
         </p>
         <p className={`text-[14px] ${state.tone}`}>
@@ -371,7 +382,9 @@ export function TripPage() {
                   <span className="td-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-black text-[14px]">{s.stop_type === 'school' ? 'S' : s.sequence}</span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[16px] font-semibold">{s.stop_type === 'school' ? trip.school_name : gateName(s.label)}</p>
-                    {s.stop_type === 'home' && <p className="truncate text-[14px] text-ink2">{s.students.map((x) => firstName(x.full_name)).join(', ')}</p>}
+                    {s.stop_type === 'home' && (
+                      <p className="truncate text-[14px] text-ink2">{s.students.map((x) => `${x.preferred_name || firstName(x.full_name)}${x.birthday_today ? ' 🎂' : ''}`).join(', ')}</p>
+                    )}
                   </div>
                   {s.students.some((x) => x.medical_notes) && <HeartPulse className="h-4 w-4 shrink-0 text-bad" aria-label="Medical note at this stop" />}
                 </li>
