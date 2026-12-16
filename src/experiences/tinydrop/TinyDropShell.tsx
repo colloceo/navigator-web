@@ -122,13 +122,13 @@ export function TinyDropShell() {
 
           {!immersive && (
             <nav aria-label="TinyDrop" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-sheet pb-[env(safe-area-inset-bottom)]">
-              <div className="mx-auto grid max-w-2xl grid-cols-4">
+              <div className="mx-auto grid max-w-2xl grid-cols-5">
                 {TABS.map(({ to, label, icon: Icon, end }) => (
                   <NavLink
                     key={to}
                     to={to}
                     end={end}
-                    className={({ isActive }) => `relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[13px] font-bold ${isActive ? 'text-ink' : 'text-muted'}`}
+                    className={({ isActive }) => `relative flex min-h-[60px] flex-col items-center justify-center gap-1 text-[11px] font-bold sm:text-[13px] ${isActive ? 'text-ink' : 'text-muted'}`}
                   >
                     {({ isActive }) => (
                       <>
