@@ -77,6 +77,54 @@ Not carried over:
 - the app's Vehicle and Fleet screens, which are unreachable stubs in the app
 - language switching (the web is English only)
 
+## Interfaces chosen by the organisation
+
+Each organisation picks the interface its drivers see; the driver doesn't choose.
+- The app asks after sign-in, after an organisation switch, and whenever it comes back to the foreground. The question is `GET /api/tinydrop/v1/driver/app-config`, made with the driver's own token.
+- If the answer is `{"interface": "tinydrop"}`, the driver goes to the TinyDrop school-bus interface at `/school`.
+- Any other answer, a 404 (no TinyDrop on the server) or an error sends them to the standard app.
+- The last answer is cached per driver and organisation, so the app opens straight into the right interface.
+
+The organisation sets this in the Fleetbase console under **TinyDrop, Settings, Driver App**. To add another interface:
+- add it to `src/experiences/registry.ts`;
+- add its routes in `App.tsx`;
+- teach `ExperienceContext` how to recognise it.
+
+### TinyDrop school-bus interface
+
+Code lives in `src/experiences/tinydrop/` and is loaded only for drivers who get it. It uses the TinyDrop driver API (`/tinydrop/v1/driver/*`) with the driver's token, so it needs no server key and no extra proxy rule (`/api/` already covers it).
+
+What the driver can do:
+- see today's trips;
+- do the vehicle check;
+- run stops with an arrival prompt and a handover keypad (code, signature or not here);
+- message families;
+- tell waiting families the bus is late, send an SOS or report an issue;
+- confirm the bus is empty at the end.
+
+Maps use OpenStreetMap tiles (Leaflet), so no Google key is needed for this interface.
+
+**Read aloud:** off until the driver turns it on (Today, or the speaker button on the trip screen). It is saved per driver on that phone. When on, the phone's own voice (`speechSynthesis`, an English voice, Kenyan if the phone has one) reads:
+- the next stop and the children waiting there;
+- "Arriving at …" at the gate;
+- each handover or "not here";
+- a wrong code;
+- a handover saved with no signal.
+
+**No signal (dead zones):**
+- **Saving:** arrivals and handovers are sent straight away when there is signal. With no signal, or no answer within 8 seconds, they are saved on the phone (`td_queue:<driver>` in local storage). The trip screen moves on as if they were sent.
+- **Sending:** saved items go to the server in order when signal returns, when the app comes back to the front, and every 20 seconds.
+  - Each carries a `client_ref`, so a resend is applied only once, and the time it really happened.
+  - A code typed with no signal is checked on arrival. If it doesn't match, the handover is still recorded and the school is flagged to call the family.
+- **Signs on screen:**
+  - a strip under the header shows "No signal" and how many handovers are waiting;
+  - starting another trip and the empty-bus check wait until everything is sent.
+- **Keeping:** the last copy of today's trips and each opened trip is kept on the phone, and saved handovers survive signing out.
+
+**Push notifications:** these work in the TinyDrop interface when the server has VAPID keys (`php artisan tinydrop:vapid-keys`).
+- The driver turns them on from Today or Alerts.
+- On iPhone, push needs the app added to the Home Screen (iOS 16.4 or later).
+
 ## Realtime and routing
 
 - **Live updates:** these use SocketCluster (`VITE_SOCKETCLUSTER_*`, default `wss://ws.silica.ke/socketcluster/`), authenticated with a short-lived token from `socket/token`.
@@ -89,7 +137,7 @@ Not carried over:
 ## Limits of a browser
 
 - Location is only sent while the page is open and the driver is online (`drivers/{id}/track`, every 5 s during a trip and every 30 s otherwise). All-day background tracking needs the phone app.
-- No push notifications, so new jobs only show while the page is open (live over the socket).
+- No push notifications in the standard interface, so new jobs only show while the page is open (live over the socket). The TinyDrop interface has push; see above.
 - Barcode proof is typed in, not scanned.
 - Report photos are remembered on the device that took them (the API does not list them back), as in the app.
 

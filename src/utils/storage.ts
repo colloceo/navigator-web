@@ -43,7 +43,7 @@ export const storage = {
       const keysToRemove: string[] = [];
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && k.startsWith(PREFIX)) keysToRemove.push(k);
+        if (k && k.startsWith(PREFIX) && !k.startsWith(PREFIX + 'td_queue:')) keysToRemove.push(k);
       }
       keysToRemove.forEach((k) => window.localStorage.removeItem(k));
     } catch {
