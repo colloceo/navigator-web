@@ -22,7 +22,7 @@ export function LocationPermissionPage() {
   return (
     <AuthLayout>
       <div className="flex flex-1 flex-col justify-center py-6 sm:py-0">
-        <MapPin className="h-10 w-10 text-accent" aria-hidden="true" />
+        <MapPin className="mx-auto h-10 w-10 text-accent" aria-hidden="true" />
         <h1 className="mt-5 text-2xl font-bold tracking-tight text-ink">{denied ? 'Location is blocked' : 'Allow your location'}</h1>
         <p className="mt-2 text-sm leading-6 text-ink2">
           {unsupported
