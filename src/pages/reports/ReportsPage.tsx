@@ -5,23 +5,19 @@ import { PageHeader } from '../../components/layout/AppShell';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
+import { WarnNote } from '../../components/ui/WarnNote';
+import { useToast } from '../../components/ui/Toast';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Sheet } from '../../components/ui/Sheet';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 import { useResource } from '../../hooks/useResource';
 import { asList } from '../../services/api';
 import type { FuelReport, Issue } from '../../types';
-import { money, relative, titleize } from '../../utils/format';
+import { money, relative } from '../../utils/format';
+import { issueCategoryLabel, issueTypeLabel, priorityLabel, priorityTone, reportStatusLabel } from '../../utils/reportLabels';
 import { FuelForm, IssueForm } from './ReportForms';
-import type { Tone } from '../../utils/orderStatus';
 
 type Tab = 'issues' | 'fuel';
-
-function priorityTone(priority?: string): Tone {
-  if (priority === 'critical' || priority === 'high') return 'bad';
-  if (priority === 'medium') return 'warn';
-  return 'muted';
-}
 
 export function ReportsPage() {
   const api = useApi();
@@ -31,6 +27,7 @@ export function ReportsPage() {
   const setTab = (t: Tab) => setParams(t === 'fuel' ? { tab: 'fuel' } : {}, { replace: true });
   const [warning, setWarning] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const toast = useToast();
   const driverId = driver?.id ?? '';
 
   const load = useCallback(
@@ -54,14 +51,14 @@ export function ReportsPage() {
         }
       />
       <div className="px-4 pb-3 lg:px-8">
-        <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-card p-1">
+        <div role="group" aria-label="Show" className="grid grid-cols-2 gap-1 rounded-xl bg-card p-1">
           {(['issues', 'fuel'] as Tab[]).map((t) => (
             <button
               key={t}
-              role="tab"
-              aria-selected={tab === t}
+              type="button"
+              aria-pressed={tab === t}
               onClick={() => setTab(t)}
-              className={`rounded-lg py-2 text-[13px] font-semibold ${tab === t ? 'bg-raised text-ink shadow-sm' : 'text-muted hover:text-ink2'}`}
+              className={`min-h-[44px] rounded-lg py-2 text-sm font-semibold lg:min-h-0 ${tab === t ? 'bg-raised text-ink shadow-sm' : 'text-ink2 hover:text-ink'}`}
             >
               {t === 'issues' ? 'Issues' : 'Fuel reports'}
             </button>
@@ -71,7 +68,11 @@ export function ReportsPage() {
 
       <div className="px-4 lg:px-8">
         {error && <ErrorNote message={error} onRetry={() => reload()} />}
-        {warning && <div className="mb-3"><ErrorNote message={warning} /></div>}
+        {warning && (
+          <div className="mb-3">
+            <WarnNote message={warning} onDismiss={() => setWarning(null)} />
+          </div>
+        )}
         {loading && !data ? (
           <LoadingSpinner />
         ) : rows.length === 0 && !error ? (
@@ -88,14 +89,12 @@ export function ReportsPage() {
                   <Link to={`/reports/issue/${row.id}`} className="block p-4 hover:bg-card/60">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-ink">{row.category || titleize(row.type) || 'Issue'}</p>
-                      <p className="text-xs text-muted">
-                        {titleize(row.type)} · {relative(row.created_at)}
-                      </p>
+                      <p className="text-sm font-semibold text-ink">{issueCategoryLabel(row.category) || issueTypeLabel(row.type) || 'Issue'}</p>
+                      <p className="text-xs text-ink2">{[issueTypeLabel(row.type), relative(row.created_at)].filter(Boolean).join(' · ')}</p>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      {row.priority && <Badge tone={priorityTone(row.priority)}>{titleize(row.priority)}</Badge>}
-                      {row.status && <span className="text-[11px] text-muted">{titleize(row.status)}</span>}
+                      {row.priority && <Badge tone={priorityTone(row.priority)}>{priorityLabel(row.priority)}</Badge>}
+                      {row.status && <span className="text-xs text-ink2">{reportStatusLabel(row.status)}</span>}
                     </div>
                   </div>
                   {row.report && <p className="mt-2 line-clamp-3 text-sm text-ink2">{row.report}</p>}
@@ -110,11 +109,11 @@ export function ReportsPage() {
                       {row.volume} {row.metric_unit === 'gal' ? 'gal' : 'L'}
                       {row.amount ? ` · ${money(row.amount, row.currency)}` : ''}
                     </p>
-                    <p className="text-xs text-muted">
-                      Odometer {row.odometer ?? '–'} · {relative(row.created_at)}
+                    <p className="text-xs text-ink2">
+                      {[row.odometer != null && row.odometer !== '' ? `Odometer ${row.odometer} km` : null, relative(row.created_at)].filter(Boolean).join(' · ')}
                     </p>
                   </div>
-                  {row.status && <span className="text-[11px] text-muted">{titleize(row.status)}</span>}
+                  {row.status && <span className="text-xs text-ink2">{reportStatusLabel(row.status)}</span>}
                   <ChevronRight className="h-4 w-4 text-muted" />
                   </Link>
                 </li>
@@ -129,6 +128,7 @@ export function ReportsPage() {
           <IssueForm
             onSaved={(_id, warn) => {
               setCreating(false);
+              toast.show('Report sent. Dispatch can see it now.');
               setWarning(warn ?? null);
               void reload();
             }}
@@ -137,6 +137,7 @@ export function ReportsPage() {
           <FuelForm
             onSaved={(_id, warn) => {
               setCreating(false);
+              toast.show('Fuel report saved.');
               setWarning(warn ?? null);
               void reload();
             }}

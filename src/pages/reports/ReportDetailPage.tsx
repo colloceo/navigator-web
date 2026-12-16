@@ -6,10 +6,19 @@ import { Badge } from "../../components/ui/Badge";
 import { ErrorNote } from "../../components/ui/ErrorNote";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { Sheet } from "../../components/ui/Sheet";
+import { useToast } from "../../components/ui/Toast";
+import { WarnNote } from "../../components/ui/WarnNote";
 import { useApi } from "../../contexts/AuthContext";
 import { useResource } from "../../hooks/useResource";
 import type { FuelReport, Issue } from "../../types";
-import { dayLabel, money, titleize } from "../../utils/format";
+import { dayLabel, money } from "../../utils/format";
+import {
+  issueCategoryLabel,
+  issueTypeLabel,
+  priorityLabel,
+  priorityTone,
+  reportStatusLabel,
+} from "../../utils/reportLabels";
 import {
   FuelForm,
   IssueForm,
@@ -39,6 +48,7 @@ export function ReportDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
   const [photos, setPhotos] = useState(() => reportPhotos(id));
+  const toast = useToast();
 
   if (!valid) return <Navigate to="/reports" replace />;
   const back = () =>
@@ -71,29 +81,31 @@ export function ReportDetailPage() {
   const rows: [string, string | null | undefined][] = report
     ? kind === "issue"
       ? [
-          ["Type", titleize(report.type)],
-          ["Category", report.category],
-          ["Priority", titleize(report.priority)],
-          ["Status", titleize(report.status)],
+          ["About", issueTypeLabel(report.type)],
+          ["Problem", issueCategoryLabel(report.category)],
+          ["Priority", priorityLabel(report.priority)],
+          ["Status", reportStatusLabel(report.status)],
           ["Vehicle", report.vehicle_name],
           ["Reported", dayLabel(report.created_at)],
         ]
       : [
           [
             "Odometer",
-            report.odometer != null ? String(report.odometer) : null,
+            report.odometer != null && report.odometer !== ""
+              ? `${report.odometer} km`
+              : null,
           ],
           [
-            "Volume",
+            "Fuel added",
             report.volume != null
               ? `${report.volume} ${report.metric_unit === "gal" ? "gal" : "L"}`
               : null,
           ],
           [
-            "Amount",
+            "Amount paid",
             report.amount ? money(report.amount, report.currency) : null,
           ],
-          ["Status", titleize(report.status)],
+          ["Status", reportStatusLabel(report.status)],
           ["Vehicle", report.vehicle_name],
           ["Reported", dayLabel(report.created_at)],
         ]
@@ -107,34 +119,36 @@ export function ReportDetailPage() {
             type="button"
             onClick={back}
             aria-label="Back to reports"
-            className="rounded-lg p-2 text-ink2 hover:text-ink"
+            className="icon-btn rounded-lg text-ink2 hover:text-ink"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-5 w-5" aria-hidden="true" />
           </button>
-          <p className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
-            {kind === "issue" ? report?.category || "Issue" : "Fuel report"}
-          </p>
+          <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+            {kind === "issue"
+              ? issueCategoryLabel(report?.category) || "Issue"
+              : "Fuel report"}
+          </h1>
           {report && (
             <>
               <button
                 type="button"
                 onClick={() => setEditing(true)}
-                aria-label="Edit"
-                className="rounded-lg p-2 text-ink2 hover:text-ink"
+                aria-label={kind === "issue" ? "Edit issue" : "Edit fuel report"}
+                className="icon-btn rounded-lg text-ink2 hover:text-ink"
               >
-                <Pencil className="h-[18px] w-[18px]" />
+                <Pencil className="h-[18px] w-[18px]" aria-hidden="true" />
               </button>
               <button
                 type="button"
                 onClick={remove}
                 disabled={busy}
-                aria-label="Delete"
-                className="rounded-lg p-2 text-ink2 hover:text-bad"
+                aria-label={kind === "issue" ? "Delete issue" : "Delete fuel report"}
+                className="icon-btn rounded-lg text-ink2 hover:text-bad"
               >
                 {busy ? (
-                  <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                  <Loader2 className="h-[18px] w-[18px] animate-spin" aria-hidden="true" />
                 ) : (
-                  <Trash2 className="h-[18px] w-[18px]" />
+                  <Trash2 className="h-[18px] w-[18px]" aria-hidden="true" />
                 )}
               </button>
             </>
@@ -152,16 +166,12 @@ export function ReportDetailPage() {
           ) : (
             <>
               {actionError && <ErrorNote message={actionError} />}
-              {warning && <ErrorNote message={warning} />}
+              {warning && (
+                <WarnNote message={warning} onDismiss={() => setWarning(null)} />
+              )}
               {kind === "issue" && report.priority && (
-                <Badge
-                  tone={
-                    ["high", "critical"].includes(report.priority)
-                      ? "bad"
-                      : "muted"
-                  }
-                >
-                  {titleize(report.priority)} priority
+                <Badge tone={priorityTone(report.priority)}>
+                  {priorityLabel(report.priority)} priority
                 </Badge>
               )}
               <div className="grid gap-4 lg:grid-cols-2">
@@ -173,7 +183,7 @@ export function ReportDetailPage() {
                         key={label}
                         className="flex justify-between gap-4 px-4 py-2.5 text-sm"
                       >
-                        <dt className="text-muted">{label}</dt>
+                        <dt className="text-ink2">{label}</dt>
                         <dd className="text-right font-medium text-ink">
                           {value}
                         </dd>
@@ -191,8 +201,8 @@ export function ReportDetailPage() {
               </div>
               {report.report && (
                 <section>
-                  <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">
-                    Report
+                  <h2 className="mb-1.5 text-sm font-bold text-ink">
+                    What happened
                   </h2>
                   <p className="whitespace-pre-wrap text-sm text-ink">
                     {report.report}
@@ -200,7 +210,7 @@ export function ReportDetailPage() {
                 </section>
               )}
               <section>
-                <h2 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">
+                <h2 className="mb-1.5 text-sm font-bold text-ink">
                   Photos
                 </h2>
                 {photos.length ? (
@@ -242,6 +252,7 @@ export function ReportDetailPage() {
               initial={report}
               onSaved={(_id, warn) => {
                 setEditing(false);
+                toast.show("Changes saved.");
                 setWarning(warn ?? null);
                 setPhotos(reportPhotos(id));
                 void reload(true);
@@ -252,6 +263,7 @@ export function ReportDetailPage() {
               initial={report}
               onSaved={(_id, warn) => {
                 setEditing(false);
+                toast.show("Changes saved.");
                 setWarning(warn ?? null);
                 setPhotos(reportPhotos(id));
                 void reload(true);
