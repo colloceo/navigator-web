@@ -76,16 +76,13 @@ function DriverMarker({ position, isDark }: { position: LatLng; isDark: boolean 
 
 const CONTROL_BTN = 'flex h-10 w-10 items-center justify-center text-ink2 transition-colors hover:bg-card hover:text-ink';
 
-/**
- * Themed controls in the bottom-right corner: fit-route, and zoom on desktop (phones pinch).
- * The bottom margin clears the sheet that overlaps the map's lower edge on phones.
- */
+/** Themed controls in the bottom-right corner: fit-route, and zoom on desktop (phones pinch). */
 function MapControls({ points, coveredRight }: { points: LatLng[]; coveredRight: number }) {
   const map = useMap();
   const zoomBy = (delta: number) => map && map.setZoom((map.getZoom() ?? 13) + delta);
   return (
     <MapControl position={ControlPosition.RIGHT_BOTTOM}>
-      <div className="mb-7 mr-3 flex flex-col items-end gap-2 lg:mb-3">
+      <div className="mb-3 mr-3 flex flex-col items-end gap-2">
         {points.length > 0 && (
           <button
             type="button"

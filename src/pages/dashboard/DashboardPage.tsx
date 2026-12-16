@@ -61,7 +61,7 @@ export function DashboardPage() {
   const summary = current && destination ? `Stop ${route.currentStop + 1} of ${stops.length} · ${placeTitle(destination)}` : 'No active job';
 
   return (
-    <div className="relative flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh]">
+    <div className="relative flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col bg-[#E8EAED] dark:bg-[#0B1220] lg:h-[100dvh]">
       {/* header floats over the map on phones */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
         <Link
@@ -94,8 +94,9 @@ export function DashboardPage() {
         )}
       </div>
 
-      {/* Phones: a sheet under the map. Desktop: a card floating top-right, clear of the map controls. */}
-      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl">
+      {/* Phones: a sheet under the map, never over it (Google's logo and terms must stay visible); the
+          container's map-coloured background fills its rounded corners. Desktop: a card floating top-right. */}
+      <aside className="z-10 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl">
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
