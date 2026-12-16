@@ -15,8 +15,10 @@ window.addEventListener('beforeinstallprompt', (event) => {
 
 // autoUpdate: once a newer build's service worker takes over, the page reloads into it.
 // Look for one when the app opens, whenever it comes back to the foreground, and every
-// 30 minutes while open; never with text typed into a field or a sheet or dialog open.
-const UPDATE_CHECK_MS = 30 * 60 * 1000;
+// 2 minutes while open; if text is typed into a field or a sheet/dialog is open, queue
+// the check and apply it as soon as the user finishes.
+const UPDATE_CHECK_MS = 2 * 60 * 1000;
+const DEFERRED_RETRY_MS = 5 * 1000;
 const midTask = () => {
   const el = document.activeElement as HTMLInputElement | null;
   const typing = !!el && ((/^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value) || el.isContentEditable);
@@ -26,8 +28,31 @@ registerSW({
   immediate: true,
   onRegisteredSW(_url, registration) {
     if (!registration) return;
+    let deferred = false;
+    let retryTimer: number | undefined;
     const check = () => {
-      if (navigator.onLine && !midTask()) void registration.update();
+      if (!navigator.onLine) return;
+      if (midTask()) {
+        deferred = true;
+        if (!retryTimer) {
+          retryTimer = window.setInterval(() => {
+            if (!deferred) {
+              clearInterval(retryTimer);
+              retryTimer = undefined;
+              return;
+            }
+            if (navigator.onLine && !midTask()) {
+              deferred = false;
+              clearInterval(retryTimer);
+              retryTimer = undefined;
+              void registration.update();
+            }
+          }, DEFERRED_RETRY_MS);
+        }
+        return;
+      }
+      deferred = false;
+      void registration.update();
     };
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') check();
