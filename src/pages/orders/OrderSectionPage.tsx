@@ -28,8 +28,8 @@ export function OrderSectionPage() {
   return (
     <div className="lg:p-8">
       <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static lg:rounded-t-2xl lg:border lg:px-3">
-        <button type="button" onClick={() => navigate(`/orders/${id}`, { replace: true })} aria-label="Back to order" className="rounded-lg p-2 text-ink2 hover:text-ink">
-          <ArrowLeft className="h-5 w-5" />
+        <button type="button" onClick={() => navigate(`/orders/${id}`, { replace: true })} aria-label="Back to order" className="icon-btn">
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
         <div className="min-w-0">
           <p className="truncate text-[15px] font-semibold text-ink">{SECTIONS[key]}</p>
@@ -66,8 +66,11 @@ function Timeline({ order }: { order: Order }) {
     <ol className="relative ml-2 border-l-2 border-line">
       {events.map((e, i) => (
         <li key={e.label} className="relative pb-6 pl-5 last:pb-0">
-          <span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full ${i === events.length - 1 ? 'bg-accent' : 'bg-ink2'}`} />
-          <p className="text-sm font-semibold text-ink">{e.label}</p>
+          <span className={`absolute -left-[7px] top-1 h-3 w-3 rounded-full ${i === events.length - 1 ? 'bg-accent' : 'bg-ink2'}`} aria-hidden="true" />
+          <p className="text-sm font-semibold text-ink">
+            {e.label}
+            {i === events.length - 1 && <span className="sr-only">, latest</span>}
+          </p>
           <p className="text-xs text-muted">{dayLabel(e.at)}</p>
         </li>
       ))}
@@ -84,7 +87,7 @@ function Documents({ order }: { order: Order }) {
   return (
     <div className="space-y-6">
       <section>
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Proof of delivery</h2>
+        <h2 className="mb-2 text-sm font-bold text-ink2">Proof of delivery</h2>
         {loading && !proofs ? (
           <LoadingSpinner className="py-6" />
         ) : error ? (
@@ -99,7 +102,7 @@ function Documents({ order }: { order: Order }) {
                 <li key={p.id} className="overflow-hidden rounded-xl border border-line">
                   {url ? (
                     <a href={url} target="_blank" rel="noreferrer">
-                      <img src={url} alt="Proof" className="aspect-square w-full bg-white object-contain" />
+                      <img src={url} alt={`Proof of delivery${p.remarks ? `, ${p.remarks}` : ''}${p.created_at ? `, ${dayLabel(p.created_at)}` : ''}`} className="aspect-square w-full bg-white object-contain" />
                     </a>
                   ) : (
                     <div className="flex aspect-square items-center justify-center bg-card p-3 text-center font-mono text-xs text-ink">{p.raw_data ?? 'Scanned code'}</div>
@@ -112,7 +115,7 @@ function Documents({ order }: { order: Order }) {
         )}
       </section>
       <section>
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Documents</h2>
+        <h2 className="mb-2 text-sm font-bold text-ink2">Documents</h2>
         {files.length === 0 ? (
           <p className="text-sm text-ink2">No documents on this order.</p>
         ) : (
@@ -222,32 +225,36 @@ function CommentItem({ comment, onChanged, depth = 0 }: { comment: Comment; onCh
           <p className="mt-2 whitespace-pre-wrap text-sm text-ink">{comment.content}</p>
         )}
         {mode === 'reply' && <textarea className="field mt-2 min-h-16" value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a reply" aria-label="Reply" autoFocus />}
-        {error && <p className="mt-2 text-xs text-bad">{error}</p>}
-        <div className="mt-2 flex flex-wrap gap-3 text-xs font-semibold">
+        {error && (
+          <div className="mt-2">
+            <ErrorNote message={error} compact />
+          </div>
+        )}
+        <div className="mt-1 flex flex-wrap gap-x-1 text-sm font-semibold lg:text-xs">
           {mode === 'view' ? (
             <>
-              <button type="button" className="inline-flex items-center gap-1 text-accent" onClick={() => setMode('reply')}>
-                <Reply className="h-3.5 w-3.5" /> Reply
+              <button type="button" className="inline-flex min-h-[44px] items-center gap-1 px-2 text-accent lg:min-h-[32px]" onClick={() => setMode('reply')}>
+                <Reply className="h-3.5 w-3.5" aria-hidden="true" /> Reply
               </button>
               {comment.editable && (
                 <>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-ink2"
+                    className="inline-flex min-h-[44px] items-center gap-1 px-2 text-ink2 lg:min-h-[32px]"
                     onClick={() => {
                       setText(comment.content);
                       setMode('edit');
                     }}
                   >
-                    <Pencil className="h-3.5 w-3.5" /> Edit
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
                   </button>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 text-bad"
+                    className="inline-flex min-h-[44px] items-center gap-1 px-2 text-bad lg:min-h-[32px]"
                     disabled={busy}
                     onClick={() => window.confirm('Delete this comment?') && act(() => api(`comments/${comment.id}`, { method: 'DELETE' }))}
                   >
-                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete
                   </button>
                 </>
               )}
@@ -256,7 +263,7 @@ function CommentItem({ comment, onChanged, depth = 0 }: { comment: Comment; onCh
             <>
               <button
                 type="button"
-                className="btn-primary px-3 py-1.5 text-xs"
+                className="btn-primary px-3 py-1.5 lg:text-xs"
                 disabled={busy || !text.trim()}
                 onClick={() =>
                   act(() =>
@@ -268,7 +275,7 @@ function CommentItem({ comment, onChanged, depth = 0 }: { comment: Comment; onCh
               >
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {mode === 'reply' ? 'Reply' : 'Save'}
               </button>
-              <button type="button" className="text-ink2" onClick={() => setMode('view')}>
+              <button type="button" className="min-h-[44px] px-2 text-ink2 lg:min-h-[32px]" onClick={() => setMode('view')}>
                 Cancel
               </button>
             </>

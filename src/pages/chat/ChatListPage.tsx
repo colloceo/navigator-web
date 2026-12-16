@@ -91,8 +91,9 @@ export function ChatListPage() {
                           )}
                         </p>
                         {unread && (
-                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] font-bold text-on-accent">
-                            {channel.unread_count}
+                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-bad px-1.5 text-xs font-bold text-on-bad">
+                            <span aria-hidden="true">{channel.unread_count}</span>
+                            <span className="sr-only">{channel.unread_count === 1 ? '1 unread message' : `${channel.unread_count} unread messages`}</span>
                           </span>
                         )}
                       </div>

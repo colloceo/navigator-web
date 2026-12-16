@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ImagePlus, Loader2, SendHorizonal, Users } from 'lucide-react';
+import { ArrowLeft, ImagePlus, Loader2, RotateCw, SendHorizonal, Users } from 'lucide-react';
 import { ChatParticipants } from './ChatParticipants';
 import { Sheet } from '../../components/ui/Sheet';
 import { useChannel } from '../../contexts/RealtimeContext';
@@ -50,6 +50,8 @@ export function ChatThreadPage() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [pending, setPending] = useState<ChatMessage[]>([]);
+  // Messages that didn't reach the server stay in the thread so the driver can send them again.
+  const [failed, setFailed] = useState<{ id: string; content: string }[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -73,7 +75,7 @@ export function ChatThreadPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.id, serverMessages.length]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, retryId?: string) => {
     const content = text.trim();
     if (!content || sending) return;
     if (!me) {
@@ -82,13 +84,15 @@ export function ChatThreadPage() {
     }
     setSending(true);
     setSendError(null);
+    if (retryId) setFailed((prev) => prev.filter((f) => f.id !== retryId));
     try {
       const sent = await api<ChatMessage>(`chat-channels/${id}/send-message`, { method: 'POST', body: { sender: me.id, content } });
       setPending((prev) => [...prev, sent?.id ? sent : { id: `local-${Date.now()}`, content, created_at: new Date().toISOString(), sender: me }]);
-      setDraft('');
+      if (!retryId) setDraft('');
       void reload(true);
-    } catch (err) {
-      setSendError((err as Error).message);
+    } catch {
+      setFailed((prev) => [...prev, { id: retryId ?? `failed-${Date.now()}`, content }]);
+      if (!retryId) setDraft('');
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -134,8 +138,8 @@ export function ChatThreadPage() {
       style={{ height: height ? `${height}px` : '100dvh' }}
     >
       <header className="flex items-center gap-2 border-b border-line bg-sheet px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))]">
-        <button type="button" onClick={() => navigate('/chat')} aria-label="Back to chats" className="rounded-lg p-2 text-ink2 hover:text-ink">
-          <ArrowLeft className="h-5 w-5" />
+        <button type="button" onClick={() => navigate('/chat')} aria-label="Back to chats" className="icon-btn">
+          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
         </button>
         {channel && (
           <>
@@ -144,19 +148,19 @@ export function ChatThreadPage() {
               <p className="truncate text-[15px] font-semibold text-ink">{channelTitle(channel, me)}</p>
               <p className="truncate text-xs text-muted">{others.length ? others.map((p) => p.name).join(', ') : 'Only you'}</p>
             </div>
-            <button type="button" onClick={() => setShowPeople(true)} aria-label="People in this conversation" className="rounded-lg p-2 text-ink2 hover:text-ink">
-              <Users className="h-5 w-5" />
+            <button type="button" onClick={() => setShowPeople(true)} aria-label="People in this conversation" className="icon-btn">
+              <Users className="h-5 w-5" aria-hidden="true" />
             </button>
           </>
         )}
       </header>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+      <div ref={scrollRef} role="log" aria-label="Messages" className="flex-1 overflow-y-auto overscroll-contain px-3 py-4">
         {loading && !channel ? (
           <LoadingSpinner />
         ) : error && !channel ? (
           <ErrorNote message={error} onRetry={() => reload()} />
-        ) : messages.length === 0 ? (
+        ) : messages.length === 0 && failed.length === 0 ? (
           <p className="mt-10 text-center text-sm text-muted">No messages yet. Say hello.</p>
         ) : (
           messages.map((message, i) => {
@@ -173,7 +177,7 @@ export function ChatThreadPage() {
               <Fragment key={message.id}>
                 {newDay && (
                   <div className="my-3 flex justify-center">
-                    <span className="rounded-full bg-card px-3 py-1 text-[11px] font-semibold text-ink2">{dayDivider(date)}</span>
+                    <span className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-ink2">{dayDivider(date)}</span>
                   </div>
                 )}
                 {system ? (
@@ -185,7 +189,7 @@ export function ChatThreadPage() {
                       {(message.attachments ?? []).map((a, j) =>
                         a.url && (a.content_type ?? 'image').startsWith('image') ? (
                           <a key={a.id ?? j} href={a.url} target="_blank" rel="noreferrer" className="mb-1 block">
-                            <img src={a.url} alt="Photo" className="max-h-64 rounded-xl object-cover" />
+                            <img src={a.url} alt={`Photo from ${mine ? 'you' : sender?.name ?? 'someone'}, ${clock(date)}`} className="max-h-64 rounded-xl object-cover" />
                           </a>
                         ) : a.url ? (
                           <a key={a.id ?? j} href={a.url} target="_blank" rel="noreferrer" className="mb-1 block text-sm underline">
@@ -194,7 +198,7 @@ export function ChatThreadPage() {
                         ) : null
                       )}
                       {message.content && <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{message.content}</p>}
-                      <p className={`mt-0.5 text-right text-[10px] ${mine ? 'text-on-accent/70' : 'text-muted'}`}>{clock(date)}</p>
+                      <p className={`mt-0.5 text-right text-xs ${mine ? 'text-on-accent/90' : 'text-muted'}`}>{clock(date)}</p>
                     </div>
                   </div>
                 )}
@@ -202,10 +206,27 @@ export function ChatThreadPage() {
             );
           })
         )}
+        {failed.map((f) => (
+          <div key={f.id} className="mt-3 flex flex-col items-end">
+            <p className="max-w-[80%] whitespace-pre-wrap break-words rounded-[18px] rounded-br-md border border-bad/40 bg-bad/10 px-3.5 py-2 text-[15px] leading-snug text-ink">{f.content}</p>
+            <button
+              type="button"
+              disabled={sending}
+              onClick={() => send(f.content, f.id)}
+              className="mt-0.5 inline-flex min-h-[44px] items-center gap-1.5 px-1 text-xs font-semibold text-bad"
+            >
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" /> Not sent. Tap to retry
+            </button>
+          </div>
+        ))}
       </div>
 
       <div className="border-t border-line bg-sheet px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2">
-        {sendError && <p className="mb-2 text-xs text-bad">{sendError}</p>}
+        {sendError && (
+          <div className="mb-2">
+            <ErrorNote message={sendError} compact />
+          </div>
+        )}
         {!draft && (
           <div className="-mx-3 mb-2 flex gap-2 overflow-x-auto px-3">
             {QUICK_REPLIES.map((reply) => (
@@ -214,7 +235,7 @@ export function ChatThreadPage() {
                 type="button"
                 disabled={sending}
                 onClick={() => send(reply)}
-                className="shrink-0 rounded-full border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink2 hover:border-accent hover:text-ink"
+                className="min-h-[44px] shrink-0 rounded-full border border-line bg-raised px-3.5 text-sm font-medium text-ink2 hover:border-accent hover:text-ink lg:min-h-[36px]"
               >
                 {reply}
               </button>

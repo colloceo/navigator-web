@@ -27,6 +27,7 @@ export default {
         'on-accent': token('on-accent'),
         ok: token('ok'),
         bad: token('bad'),
+        'on-bad': token('on-bad'),
         warn: token('warn'),
       },
     },

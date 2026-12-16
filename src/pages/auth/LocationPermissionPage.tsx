@@ -37,10 +37,10 @@ export function LocationPermissionPage() {
             {denied ? 'Try again' : 'Allow location'}
           </button>
         )}
-        <a href={config('PRIVACY_URL', 'https://silica.ke/privacy')} target="_blank" rel="noreferrer" className="mt-4 text-center text-xs font-semibold text-accent">
+        <a href={config('PRIVACY_URL', 'https://silica.ke/privacy')} target="_blank" rel="noreferrer" className="mt-3 inline-flex min-h-[44px] items-center justify-center self-center px-2 text-center text-sm font-semibold text-accent">
           Privacy policy
         </a>
-        <button type="button" onClick={signOut} className="mt-6 text-center text-xs text-muted hover:text-ink">
+        <button type="button" onClick={signOut} className="mt-3 min-h-[44px] self-center px-3 text-center text-sm text-ink2 hover:text-ink">
           Sign out
         </button>
       </div>

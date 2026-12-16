@@ -80,7 +80,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div className="mx-auto flex w-full max-w-md flex-1 flex-col *:my-auto sm:flex-none sm:rounded sm:border sm:border-line sm:bg-sheet sm:p-8 sm:shadow-xl sm:shadow-black/20 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
             {children}
           </div>
-          <p className="mt-4 text-center text-[11px] text-muted lg:hidden">
+          <p className="mt-4 text-center text-xs text-muted lg:hidden">
             Silica Drive {APP_VERSION_LABEL}
           </p>
         </main>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useApi, useAuth } from '../contexts/AuthContext';
 import type { Driver } from '../types';
+import { ErrorNote } from './ui/ErrorNote';
 
 export function OnlineToggle({ compact = false }: { compact?: boolean }) {
   const { driver, updateDriver } = useAuth();
@@ -33,13 +34,13 @@ export function OnlineToggle({ compact = false }: { compact?: boolean }) {
         onClick={toggle}
         disabled={busy}
         className={`flex items-center justify-between font-semibold transition-colors ${
-          compact ? 'gap-2 rounded-full border py-1.5 pl-3 pr-1.5 text-xs' : 'w-full gap-3 rounded-lg border px-3 py-2.5 text-sm'
+          compact ? 'min-h-[40px] gap-2 rounded-full border py-1.5 pl-3 pr-2 text-sm' : 'min-h-[44px] w-full gap-3 rounded-lg border px-3 py-2.5 text-sm'
         } ${
           online ? 'border-ok/40 bg-ok/10 text-ok' : 'border-line bg-card text-ink2'
         }`}
       >
         <span className="flex items-center gap-2">
-          <span className={`${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'} rounded-full ${online ? 'bg-ok' : 'bg-muted'}`} />
+          <span className={`${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'} rounded-full ${online ? 'bg-ok' : 'bg-muted'}`} aria-hidden="true" />
           {online ? 'Online' : 'Offline'}
         </span>
         {busy ? (
@@ -54,7 +55,11 @@ export function OnlineToggle({ compact = false }: { compact?: boolean }) {
           </span>
         )}
       </button>
-      {error && <p className="mt-1.5 text-xs text-bad">{error}</p>}
+      {error && (
+        <div className="mt-1.5">
+          <ErrorNote message={error} compact />
+        </div>
+      )}
     </div>
   );
 }

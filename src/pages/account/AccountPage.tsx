@@ -4,6 +4,8 @@ import { PageHeader } from '../../components/layout/AppShell';
 import { Avatar } from '../../components/ui/Avatar';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { Sheet } from '../../components/ui/Sheet';
+import { StatTile } from '../../components/ui/StatTile';
+import { useStatusQueue } from '../../services/statusQueue';
 import { useAppearance, type ThemeMode } from '../../contexts/AppearanceContext';
 import { ProgressSummary } from '../../components/ProgressSummary';
 import { useApi, useAuth } from '../../contexts/AuthContext';
@@ -38,6 +40,7 @@ export function AccountPage() {
   const push = useDriverPush();
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState<Field | null>(null);
+  const [editDirty, setEditDirty] = useState(false);
   const [photoSheet, setPhotoSheet] = useState(false);
   // This page is shared with the TinyDrop interface; the progress summary is for the standard one.
   const standard = useExperience().experience.id === 'standard';
@@ -49,17 +52,12 @@ export function AccountPage() {
     [api, driver?.id]
   );
   const { data: org } = useResource(loadOrg, [loadOrg]);
-  const { data: orders } = useDriverOrders({ pollMs: 60000 });
-
-  const stats = useMemo(() => {
-    const active = (orders?.active ?? []).filter((o) => !isFinishedOrder(o));
-    const remaining = active.reduce((sum, o) => sum + (Number(o.time) || 0), 0);
-    return { active: active.length, remaining };
-  }, [orders]);
+  // Updates saved with no signal belong to this driver: signing out leaves them until the next sign in.
+  const { items: unsent } = useStatusQueue();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const vehicle = driver?.vehicle && typeof driver.vehicle === 'object' ? (driver.vehicle as Vehicle) : null;
   const vehicleName = vehicle ? vehicle.name || [vehicle.year, vehicle.make, vehicle.model].filter(Boolean).join(' ') || 'Vehicle' : null;
-  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : '–';
 
   const clearCache = () => {
     if (!window.confirm('Clear saved data on this device? You stay signed in; saved report photos and settings are removed.')) return;
@@ -87,23 +85,12 @@ export function AccountPage() {
               {driver?.phone && <p className="truncate text-sm text-ink2">{driver.phone}</p>}
               {(driver?.company_name || org?.name) && <p className="truncate text-xs text-muted">{driver?.company_name || org?.name}</p>}
             </div>
-            <button type="button" className="text-sm font-semibold text-accent" onClick={() => setEditing('name')}>
+            <button type="button" className="-mr-2 min-h-[44px] rounded-lg px-2 text-sm font-semibold text-accent hover:bg-card" onClick={() => setEditing('name')}>
               Edit
             </button>
           </section>
 
-          {standard ? (
-            <ProgressSummary />
-          ) : (
-            <section className="section-card p-4">
-              <h2 className="mb-3 text-sm font-semibold text-ink">Today</h2>
-              <dl className="grid grid-cols-3 gap-2 text-center">
-                <Stat label="Active orders" value={String(stats.active)} />
-                <Stat label="Earned" value={earned} />
-                <Stat label="Time left" value={stats.remaining ? formatDuration(stats.remaining) : '–'} />
-              </dl>
-            </section>
-          )}
+          {standard ? <ProgressSummary /> : <TodaySection />}
 
           <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Personal information</h2>
@@ -157,10 +144,14 @@ export function AccountPage() {
                       : push.state === 'unavailable'
                         ? 'Not available on this device.'
                         : push.state === 'on'
-                          ? 'On — you will get alerts even in the background.'
-                          : 'Off — turn on to get alerts for new or updated jobs.'}
+                          ? "On. You'll get alerts even when the app is in the background."
+                          : 'Off. Turn on to get alerts for new or updated jobs.'}
                   </p>
-                  {push.error && <p className="mt-1 text-xs text-rose-500">{push.error}</p>}
+                  {push.error && (
+                    <div className="mt-1.5">
+                      <ErrorNote message={push.error} compact />
+                    </div>
+                  )}
                 </div>
               </div>
               {push.state === 'on' || push.state === 'off' ? (
@@ -168,7 +159,7 @@ export function AccountPage() {
                   type="button"
                   disabled={push.busy}
                   onClick={() => (push.state === 'on' ? void push.disable() : void push.enable())}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  className={`min-h-[44px] shrink-0 rounded-lg px-3.5 text-sm font-semibold transition lg:min-h-[36px] lg:text-xs ${
                     push.state === 'on'
                       ? 'border border-line bg-card text-ink'
                       : 'bg-accent text-on-accent'
@@ -195,15 +186,49 @@ export function AccountPage() {
             <p className="mt-0.5">Your location is only shared while this page is open. For background tracking and job alerts, use the Silica Drive phone app.</p>
           </section>
 
-          <button type="button" className="btn-danger mt-2 w-full py-3 lg:mt-0" onClick={signOut}>
-            <LogOut className="h-4 w-4" /> Sign out
-          </button>
-          <p className="mt-4 text-center text-[11px] text-muted lg:mt-0">Silica Drive {APP_VERSION_LABEL}</p>
+          {confirmSignOut ? (
+            <div role="alertdialog" aria-label="Sign out with unsent updates" className="mt-2 rounded-lg border border-warn/30 bg-warn/10 p-3 lg:mt-0">
+              <p className="text-sm font-semibold text-warn">
+                {unsent.length === 1 ? '1 update hasn’t been sent yet.' : `${unsent.length} updates haven’t been sent yet.`}
+              </p>
+              <p className="mt-0.5 text-sm text-ink2">They stay on this phone and send the next time you sign in here.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" className="btn-quiet" onClick={() => setConfirmSignOut(false)} autoFocus>
+                  Stay signed in
+                </button>
+                <button type="button" className="btn-danger" onClick={signOut}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" className="btn-danger mt-2 w-full py-3 lg:mt-0" onClick={() => (unsent.length ? setConfirmSignOut(true) : signOut())}>
+              <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+            </button>
+          )}
+          <p className="mt-4 text-center text-xs text-muted lg:mt-0">Silica Drive {APP_VERSION_LABEL}</p>
         </div>
       </div>
 
-      <Sheet open={!!editing} title={editing ? `Edit ${FIELD_LABEL[editing].toLowerCase()}` : ''} onClose={() => setEditing(null)}>
-        {editing && <EditField field={editing} onDone={() => setEditing(null)} />}
+      <Sheet
+        open={!!editing}
+        title={editing ? `Edit ${FIELD_LABEL[editing].toLowerCase()}` : ''}
+        onClose={() => {
+          setEditing(null);
+          setEditDirty(false);
+        }}
+        confirmClose={editDirty ? 'Discard your change?' : undefined}
+      >
+        {editing && (
+          <EditField
+            field={editing}
+            onDirty={setEditDirty}
+            onDone={() => {
+              setEditing(null);
+              setEditDirty(false);
+            }}
+          />
+        )}
       </Sheet>
 
       <Sheet open={photoSheet} title="Profile photo" onClose={() => setPhotoSheet(false)}>
@@ -225,12 +250,25 @@ export function AccountPage() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+/** The TinyDrop interface's Today numbers (the standard one shows ProgressSummary instead). */
+function TodaySection() {
+  const { driver } = useAuth();
+  const { data: orders } = useDriverOrders({ pollMs: 60000 });
+  const stats = useMemo(() => {
+    const active = (orders?.active ?? []).filter((o) => !isFinishedOrder(o));
+    const remaining = active.reduce((sum, o) => sum + (Number(o.time) || 0), 0);
+    return { active: active.length, remaining };
+  }, [orders]);
+  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : 'None yet';
   return (
-    <div className="rounded-lg bg-card px-2 py-2.5">
-      <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm font-bold text-ink">{value}</dd>
-    </div>
+    <section className="section-card p-4">
+      <h2 className="mb-3 text-sm font-semibold text-ink">Today</h2>
+      <dl className="grid grid-cols-3 gap-2">
+        <StatTile label="Active orders" value={String(stats.active)} />
+        <StatTile label="Earned" value={earned} />
+        <StatTile label="Time left" value={stats.remaining ? formatDuration(stats.remaining) : 'None'} />
+      </dl>
+    </section>
   );
 }
 
@@ -256,10 +294,15 @@ function LinkRow({ href, label }: { href: string; label: string }) {
   );
 }
 
-function EditField({ field, onDone }: { field: Field; onDone: () => void }) {
+function EditField({ field, onDone, onDirty }: { field: Field; onDone: () => void; onDirty: (dirty: boolean) => void }) {
   const { driver, updateDriver } = useAuth();
   const api = useApi();
-  const [value, setValue] = useState((driver?.[field] as string | null | undefined) ?? '');
+  const initial = (driver?.[field] as string | null | undefined) ?? '';
+  const [value, setValueState] = useState(initial);
+  const setValue = (next: string) => {
+    setValueState(next);
+    onDirty(next !== initial);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

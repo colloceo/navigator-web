@@ -11,12 +11,14 @@
     --c-line: 217 222 232;
     --c-ink: 16 21 31;
     --c-ink2: 75 87 104;
-    --c-muted: 138 147 166;
-    --c-accent: 0 146 168;
+    /* Text tokens reach 4.5:1 on the page, sheets and cards (WCAG AA), so labels stay readable in daylight. */
+    --c-muted: 96 106 124;
+    --c-accent: 0 112 130;
     --c-on-accent: 255 255 255;
-    --c-ok: 15 157 116;
-    --c-bad: 225 29 72;
-    --c-warn: 180 83 9;
+    --c-ok: 4 120 87;
+    --c-bad: 200 22 62;
+    --c-on-bad: 255 255 255;
+    --c-warn: 161 72 6;
   }
 
   .dark {
@@ -27,11 +29,13 @@
     --c-line: 37 47 66;
     --c-ink: 245 247 250;
     --c-ink2: 166 176 195;
-    --c-muted: 116 128 153;
+    --c-muted: 140 151 174;
     --c-accent: 0 229 255;
     --c-on-accent: 4 20 26;
     --c-ok: 34 211 166;
     --c-bad: 255 92 124;
+    /* White on this pink is 3:1; dark ink reads at 6.3:1. */
+    --c-on-bad: 4 20 26;
     --c-warn: 251 191 36;
   }
 
@@ -49,6 +53,27 @@
   body {
     @apply bg-bg text-ink antialiased;
   }
+
+  /* One visible focus ring for keyboard users on every control. */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-accent));
+    outline-offset: 2px;
+  }
+  .field:focus-visible {
+    outline: none;
+  }
+}
+
+/* Drivers who ask for less motion get state changes without the movement. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 @layer components {
@@ -64,6 +89,10 @@
   }
   .btn-danger {
     @apply btn border border-bad/30 bg-bad/10 text-bad;
+  }
+  /* Icon-only buttons: 44 px to tap on phones, compact on desktop. Give each an aria-label. */
+  .icon-btn {
+    @apply inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink2 hover:bg-card hover:text-ink lg:h-9 lg:w-9;
   }
   .field {
     @apply w-full rounded-lg border border-line bg-raised px-3.5 py-2.5 text-base sm:text-sm text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent/60;

@@ -24,7 +24,7 @@ export function QueuedNote({ orderId, className = '' }: { orderId?: string; clas
           <span className="min-w-0 flex-1">
             <span className="font-semibold">{f.label} was not saved.</span> {f.error}
           </span>
-          <button type="button" onClick={() => dismissFailed(f.id)} aria-label="Dismiss" className="-m-1 rounded p-1 hover:bg-bad/10">
+          <button type="button" onClick={() => dismissFailed(f.id)} aria-label="Dismiss" className="icon-btn -my-2.5 -mr-2 shrink-0 text-bad hover:bg-bad/10 hover:text-bad">
             <X className="h-4 w-4" />
           </button>
         </div>

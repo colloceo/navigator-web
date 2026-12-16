@@ -50,7 +50,7 @@ export function ChatParticipants({ channel, me, onChanged }: { channel: ChatChan
                 aria-label={`Remove ${p.name}`}
                 disabled={!!busy}
                 onClick={() => window.confirm(`Remove ${p.name} from this conversation?`) && act(p.id, () => api(`chat-channels/remove-participant/${p.id}`, { method: 'DELETE' }))}
-                className="rounded-lg p-1.5 text-muted hover:text-bad"
+                className="icon-btn -my-2 -mr-2 text-muted hover:text-bad"
               >
                 {busy === p.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
               </button>

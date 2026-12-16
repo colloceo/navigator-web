@@ -100,7 +100,7 @@ export function SignInPage() {
               className="field"
               type={allowEmail && !allowPhone ? 'email' : 'text'}
               inputMode={allowEmail ? 'email' : 'tel'}
-              autoComplete={allowEmail && !allowPhone ? 'email' : 'tel'}
+              autoComplete={allowEmail && !allowPhone ? 'email' : allowPhone && !allowEmail ? 'tel' : 'username'}
               autoCapitalize="none"
               spellCheck={false}
               placeholder={placeholder}
@@ -149,12 +149,12 @@ export function SignInPage() {
               {cooldown > 0 ? (
                 <>Didn't get it? Ask again in {cooldown}s.</>
               ) : (
-                <button type="button" onClick={() => send()} disabled={busy} className="font-semibold text-accent">
+                <button type="button" onClick={() => send()} disabled={busy} className="inline-flex min-h-[44px] items-center px-1 font-semibold text-accent">
                   Send a new code
                 </button>
               )}
               {' · '}
-              <button type="button" onClick={() => setChannel(null)} className="font-semibold text-accent">
+              <button type="button" onClick={() => setChannel(null)} className="inline-flex min-h-[44px] items-center px-1 font-semibold text-accent">
                 Change {isEmail(identity) ? 'email' : 'number'}
               </button>
             </p>

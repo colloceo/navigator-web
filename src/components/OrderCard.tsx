@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronRight, ChevronUp, Clock, Phone } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, Clock, Phone } from 'lucide-react';
 import type { Order } from '../types';
 import { dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
 import { orderPill } from '../utils/orderGroups';
@@ -24,7 +24,7 @@ export function StopsRail({ order, compact = false, current = -1, callable = fal
         <button
           type="button"
           onClick={() => setShowCompleted((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+          className="-my-2 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-accent hover:underline lg:min-h-0"
         >
           {showCompleted ? (
             <>
@@ -45,24 +45,32 @@ export function StopsRail({ order, compact = false, current = -1, callable = fal
           const first = i === 0;
           const last = i === stops.length - 1;
           const isLastShown = idx === shown.length - 1;
+          const done = current >= 0 && i < current;
           return (
             <li key={stop.id ?? i} className="relative flex gap-3">
               {!isLastShown && <span className="absolute left-[7px] top-5 h-[calc(100%-4px)] w-px bg-line" aria-hidden="true" />}
-              <span
-                className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${first ? 'border-accent bg-sheet' : last ? 'border-ok bg-ok' : 'border-ink2 bg-sheet'}`}
-                aria-hidden="true"
-              />
+              {done ? (
+                <span className="relative mt-0.5 flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-full bg-muted text-sheet" aria-hidden="true">
+                  <Check className="h-2.5 w-2.5" strokeWidth={4} />
+                </span>
+              ) : (
+                <span
+                  className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${first ? 'border-accent bg-sheet' : last ? 'border-ok bg-ok' : 'border-ink2 bg-sheet'}`}
+                  aria-hidden="true"
+                />
+              )}
               <div className="min-w-0 flex-1">
-                <p className={`truncate text-sm font-semibold ${current >= 0 && i < current ? 'text-muted line-through' : 'text-ink'}`}>
+                <p className={`truncate text-sm font-semibold ${done ? 'text-muted line-through' : 'text-ink'}`}>
                   {placeTitle(stop)}
-                  {current === i && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent no-underline">Now</span>}
+                  {done && <span className="sr-only">, done</span>}
+                  {current === i && <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-bold text-accent no-underline">Now</span>}
                 </p>
                 {placeLine(stop) && <p className="truncate text-xs text-ink2">{placeLine(stop)}</p>}
                 {compact && idx === 0 && hidden > 0 && <p className="mt-1 text-xs text-muted">+{hidden} more stops</p>}
               </div>
               {callable && stop.phone && (
-                <a href={`tel:${stop.phone}`} aria-label={`Call ${placeTitle(stop)}`} className="shrink-0 rounded-lg border border-line p-2 text-ink2 hover:text-ink">
-                  <Phone className="h-4 w-4" />
+                <a href={`tel:${stop.phone}`} aria-label={`Call ${placeTitle(stop)}`} className="icon-btn -my-1.5 shrink-0 border border-line">
+                  <Phone className="h-4 w-4" aria-hidden="true" />
                 </a>
               )}
             </li>
