@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
+import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 
 const SPLASH_MIN_MS = 800;
@@ -10,6 +11,18 @@ window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   window.__silicaInstallPrompt = event as BeforeInstallPromptEvent;
   window.dispatchEvent(new Event('silica:installprompt'));
+});
+
+// autoUpdate: once a newer build's service worker takes over, the page reloads into it.
+// Checks run on open and when the driver comes back to the app, never mid-task on a timer.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, registration) {
+    if (!registration) return;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void registration.update();
+    });
+  },
 });
 
 createRoot(document.getElementById('root')!).render(
