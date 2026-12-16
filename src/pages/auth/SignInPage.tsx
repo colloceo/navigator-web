@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { CodeInput } from '../../components/ui/CodeInput';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { isEmail, useAuth, type OtpChannel } from '../../contexts/AuthContext';
@@ -86,13 +86,7 @@ export function SignInPage() {
   return (
     <AuthLayout>
       <div>
-        {channel && (
-          <button type="button" onClick={() => setChannel(null)} className="-ml-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-ink2 hover:text-ink">
-            <ArrowLeft className="h-4 w-4" /> Change {isEmail(identity) ? 'email' : 'number'}
-          </button>
-        )}
-
-        <img src="/brand/drive-mark.png" alt="" className="mx-auto mt-6 h-11 w-11 lg:hidden" />
+        <img src="/brand/drive-mark.png" alt="" className="mx-auto h-11 w-11 lg:hidden" />
 
         {!channel ? (
           <form onSubmit={send} className="mt-5 lg:mt-8" noValidate>
@@ -153,12 +147,16 @@ export function SignInPage() {
             </button>
             <p className="mt-5 text-center text-sm text-ink2">
               {cooldown > 0 ? (
-                <>Didn't get it? You can ask again in {cooldown}s.</>
+                <>Didn't get it? Ask again in {cooldown}s.</>
               ) : (
                 <button type="button" onClick={() => send()} disabled={busy} className="font-semibold text-accent">
                   Send a new code
                 </button>
               )}
+              {' · '}
+              <button type="button" onClick={() => setChannel(null)} className="font-semibold text-accent">
+                Change {isEmail(identity) ? 'email' : 'number'}
+              </button>
             </p>
           </div>
         )}
