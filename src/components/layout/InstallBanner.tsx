@@ -26,7 +26,7 @@ type Placement = 'tabs' | 'under-header' | 'top';
 
 /** Phone position: above the bottom tabs, under the dashboard's floating header, or at the top. */
 const PHONE_POSITION: Record<Placement, string> = {
-  tabs: 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))]',
+  tabs: 'bottom-[calc(4rem+env(safe-area-inset-bottom))]',
   'under-header': 'top-[calc(4.75rem+env(safe-area-inset-top))]',
   top: 'top-[calc(0.75rem+env(safe-area-inset-top))]',
 };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { APIProvider, ControlPosition, Map, MapControl, Marker, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
-import { Maximize2 } from 'lucide-react';
+import { Maximize2, Minus, Plus } from 'lucide-react';
 import { useAppearance } from '../../contexts/AppearanceContext';
 import { MAP_DARK_STYLE, MAP_LIGHT_STYLE } from '../../theme/mapStyle';
 import { config } from '../../utils/config';
@@ -21,9 +21,11 @@ type Props = {
   /** The map re-fits only when this changes, so it doesn't jump on every GPS fix. */
   fitKey?: string;
   heightClass?: string;
+  /** Pixels covered by something floating over the map's right side; fitting keeps the route clear of it. */
+  coveredRight?: number;
 };
 
-function Overlay({ points, fitPoints, fitKey, isDark }: { points: LatLng[]; fitPoints: LatLng[]; fitKey: string; isDark: boolean }) {
+function Overlay({ points, fitPoints, fitKey, isDark, coveredRight }: { points: LatLng[]; fitPoints: LatLng[]; fitKey: string; isDark: boolean; coveredRight: number }) {
   const map = useMap();
   const fitted = useRef<string | null>(null);
 
@@ -40,21 +42,22 @@ function Overlay({ points, fitPoints, fitKey, isDark }: { points: LatLng[]; fitP
   useEffect(() => {
     if (!map || fitted.current === fitKey || fitPoints.length === 0 || typeof google === 'undefined') return;
     fitted.current = fitKey;
-    fit(map, fitPoints);
-  }, [map, fitKey, fitPoints]);
+    fit(map, fitPoints, coveredRight);
+  }, [map, fitKey, fitPoints, coveredRight]);
 
   return null;
 }
 
-function fit(map: google.maps.Map, pts: LatLng[]) {
+function fit(map: google.maps.Map, pts: LatLng[], coveredRight = 0) {
   if (pts.length === 1) {
     map.setCenter(pts[0]);
     map.setZoom(15);
+    if (coveredRight) map.panBy(coveredRight / 2, 0);
     return;
   }
   const bounds = new google.maps.LatLngBounds();
   pts.forEach((p) => bounds.extend(p));
-  map.fitBounds(bounds, 56);
+  map.fitBounds(bounds, { top: 56, bottom: 56, left: 56, right: 56 + coveredRight });
 }
 
 /** `google.maps` exists before the core library (SymbolPath) loads, so wait for it. */
@@ -71,26 +74,44 @@ function DriverMarker({ position, isDark }: { position: LatLng; isDark: boolean 
   );
 }
 
-function FitButton({ points }: { points: LatLng[] }) {
+const CONTROL_BTN = 'flex h-10 w-10 items-center justify-center text-ink2 transition-colors hover:bg-card hover:text-ink';
+
+/**
+ * Themed controls in the bottom-right corner: fit-route, and zoom on desktop (phones pinch).
+ * The bottom margin clears the sheet that overlaps the map's lower edge on phones.
+ */
+function MapControls({ points, coveredRight }: { points: LatLng[]; coveredRight: number }) {
   const map = useMap();
-  if (!points.length) return null;
-  // Styled like Google's zoom buttons, which it sits above.
+  const zoomBy = (delta: number) => map && map.setZoom((map.getZoom() ?? 13) + delta);
   return (
     <MapControl position={ControlPosition.RIGHT_BOTTOM}>
-      <button
-        type="button"
-        onClick={() => map && fit(map, points)}
-        aria-label="Show the whole route"
-        title="Show the whole route"
-        className="mx-2.5 mb-2 flex h-10 w-10 items-center justify-center rounded-sm bg-white text-[#666] shadow-[0_1px_4px_-1px_rgba(0,0,0,0.3)] hover:text-[#333]"
-      >
-        <Maximize2 className="h-4 w-4" />
-      </button>
+      <div className="mb-7 mr-3 flex flex-col items-end gap-2 lg:mb-3">
+        {points.length > 0 && (
+          <button
+            type="button"
+            onClick={() => map && fit(map, points, coveredRight)}
+            aria-label="Show the whole route"
+            title="Show the whole route"
+            className={`${CONTROL_BTN} rounded-xl border border-line bg-sheet shadow-md`}
+          >
+            <Maximize2 className="h-4 w-4" />
+          </button>
+        )}
+        <div className="hidden flex-col overflow-hidden rounded-xl border border-line bg-sheet shadow-md lg:flex">
+          <button type="button" onClick={() => zoomBy(1)} aria-label="Zoom in" title="Zoom in" className={CONTROL_BTN}>
+            <Plus className="h-4 w-4" />
+          </button>
+          <span className="mx-2 h-px bg-line" aria-hidden="true" />
+          <button type="button" onClick={() => zoomBy(-1)} aria-label="Zoom out" title="Zoom out" className={CONTROL_BTN}>
+            <Minus className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
     </MapControl>
   );
 }
 
-export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72', emptyNote }: Props) {
+export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72', emptyNote, coveredRight = 0 }: Props) {
   const { isDark } = useAppearance();
   const apiKey = config('GOOGLE_MAPS_API_KEY', '') as string;
 
@@ -109,7 +130,7 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
   }, [path, encodedPolyline, stops]);
 
   const fitPoints = useMemo(() => [...stops, ...(driver ? [driver] : [])], [stops, driver]);
-  const key = fitKey ?? stops.map((s) => `${s.lat},${s.lng}`).join('|');
+  const key = `${fitKey ?? stops.map((s) => `${s.lat},${s.lng}`).join('|')}:${coveredRight}`;
 
   if (!apiKey) {
     return (
@@ -128,11 +149,10 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
           defaultZoom={13}
           styles={isDark ? MAP_DARK_STYLE : MAP_LIGHT_STYLE}
           disableDefaultUI
-          zoomControl
           gestureHandling="greedy"
           className="h-full w-full"
         >
-          <Overlay points={line} fitPoints={fitPoints} fitKey={key} isDark={isDark} />
+          <Overlay points={line} fitPoints={fitPoints} fitKey={key} isDark={isDark} coveredRight={coveredRight} />
           {stops.map((stop, i) => (
             <Marker
               key={i}
@@ -143,7 +163,7 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
             />
           ))}
           {driver && <DriverMarker position={driver} isDark={isDark} />}
-          <FitButton points={fitPoints} />
+          <MapControls points={fitPoints} coveredRight={coveredRight} />
         </Map>
       </APIProvider>
       {stops.length === 0 && emptyNote && (

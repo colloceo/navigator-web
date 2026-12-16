@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowRight, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { Avatar } from '../../components/ui/Avatar';
@@ -55,10 +55,13 @@ export function DashboardPage() {
       else if (dy < -30) setCollapsed(false);
     },
   };
+  const isDesktop = useIsDesktop();
+  // The floating card (380px + 16px inset) covers the map's right side on desktop.
+  const coveredRight = isDesktop ? (collapsed ? 0 : 396) : 0;
   const summary = current && destination ? `Stop ${route.currentStop + 1} of ${stops.length} · ${placeTitle(destination)}` : 'No active job';
 
   return (
-    <div className="relative flex h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh] lg:flex-row">
+    <div className="relative flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh]">
       {/* header floats over the map on phones */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
         <Link
@@ -81,6 +84,7 @@ export function DashboardPage() {
           path={route.path}
           fitKey={`${current?.id ?? 'none'}:${route.currentStop}`}
           heightClass="h-full"
+          coveredRight={coveredRight}
           emptyNote={current ? "No map location for this order's stops yet." : undefined}
           />
         {driver?.online && speedKmh != null && (
@@ -90,7 +94,8 @@ export function DashboardPage() {
         )}
       </div>
 
-      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:mt-0 lg:pt-0 lg:h-full lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:rounded-none lg:border-l lg:border-t-0 lg:p-0 lg:shadow-none xl:w-[440px]">
+      {/* Phones: a sheet under the map. Desktop: a card floating top-right, clear of the map controls. */}
+      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl">
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -107,11 +112,23 @@ export function DashboardPage() {
             </span>
           )}
         </button>
-        <div className="hidden border-b border-line p-5 lg:block">
-          <p className="text-xs font-medium text-muted">{format(new Date(), 'EEEE, d MMMM')}</p>
-          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink">Dashboard</h1>
+        <div className={`hidden items-start justify-between gap-3 px-5 py-4 lg:flex ${collapsed ? '' : 'border-b border-line'}`}>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-muted">{format(new Date(), 'EEEE, d MMMM')}</p>
+            <h1 className="mt-0.5 text-xl font-bold tracking-tight text-ink">Dashboard</h1>
+            {collapsed && <p className="mt-1 truncate text-sm text-ink2">{summary}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Show job details' : 'Hide job details'}
+            className="-mr-1.5 rounded-lg p-1.5 text-muted hover:bg-card hover:text-ink"
+          >
+            {collapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+          </button>
         </div>
-        <div className={collapsed ? 'hidden lg:block lg:p-5' : 'lg:p-5'}>
+        <div className={collapsed ? 'hidden' : 'lg:p-5'}>
         {current && destination ? (
           <div>
             <div className="flex items-center justify-between gap-2">
@@ -167,7 +184,7 @@ export function DashboardPage() {
         </div>
 
         {/* Desktop: fill the panel with what a driver needs next */}
-        <div className="hidden lg:block">
+        <div className={collapsed ? 'hidden' : 'hidden lg:block'}>
           {current && (
             <PanelSection title="Route">
               <StopsRail order={current} current={route.currentStop} callable />
@@ -207,16 +224,30 @@ export function DashboardPage() {
             </PanelSection>
           )}
 
-          <PanelSection title="Up next" count={upNext.length || undefined}>
-            {upNext.length ? <OrderRows orders={upNext.slice(0, 5)} /> : <p className="text-sm text-ink2">Nothing else lined up yet.</p>}
-            <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
-              All orders <ArrowRight className="h-4 w-4" />
-            </Link>
-          </PanelSection>
+          {upNext.length > 0 && (
+            <PanelSection title="Up next" count={upNext.length}>
+              <OrderRows orders={upNext.slice(0, 5)} />
+              <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
+                All orders <ArrowRight className="h-4 w-4" />
+              </Link>
+            </PanelSection>
+          )}
         </div>
       </aside>
     </div>
   );
+}
+
+function useIsDesktop() {
+  const query = '(min-width: 1024px)';
+  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatch(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return match;
 }
 
 function PanelSection({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {

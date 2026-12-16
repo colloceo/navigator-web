@@ -60,19 +60,19 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className={`mx-auto w-full flex-1 ${fullHeight ? 'max-w-none' : 'max-w-5xl'} ${immersive ? '' : `pb-[calc(4.5rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
+        <main className={`mx-auto w-full flex-1 ${fullHeight ? 'max-w-none' : 'max-w-5xl'} ${immersive ? '' : `pb-[calc(4rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
           <Outlet />
         </main>
       </div>
 
       {!immersive && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="grid grid-cols-5">
+          <div className="grid h-16 grid-cols-5">
             {TABS.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
-                className={({ isActive }) => `flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
+                className={({ isActive }) => `flex flex-col items-center justify-center gap-1 text-[11px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
               >
                 <Icon className="h-[22px] w-[22px]" />
                 {label}
