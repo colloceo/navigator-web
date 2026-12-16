@@ -3,9 +3,22 @@ import { Delete, HeartPulse } from 'lucide-react';
 import { Sheet } from '../../../components/ui/Sheet';
 import { SignaturePad, type SignaturePadHandle } from '../../../components/SignaturePad';
 import { useExperience } from '../../../contexts/ExperienceContext';
-import { firstName, gateName, useTd, type TdStop, type TdTrip } from '../api';
+import { firstName, gateName, type TdStop, type TdTrip } from '../api';
+import { useOfflineQueue } from '../offlineQueue';
+import { useVoice } from '../voice';
 
 type Mode = 'code' | 'sign' | 'absent';
+
+/** What happened at the gate, for the trip screen to show and read out. */
+export type HandoverResult = {
+  /** The server's trip, or null when the handover was saved with no signal. */
+  trip: TdTrip | null;
+  names: string[];
+  method: string;
+  queued: boolean;
+  /** Set when a code saved with no signal turned out not to match. */
+  warning?: string;
+};
 
 const NOT_HERE_REASONS = ['No one came to the gate', 'Parent said the child is not riding', 'Gate locked, no answer', 'Child refused to board'];
 
@@ -43,8 +56,9 @@ function Keypad({ length, value, onChange, shake }: { length: number; value: str
  * Handing children over at a home gate: the family's code (default), the parent's signature,
  * or "not here" with a reason. Siblings at the gate are selected together.
  */
-export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdTrip; stop: TdStop; open: boolean; onClose: () => void; onDone: (trip: TdTrip) => void }) {
-  const td = useTd();
+export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdTrip; stop: TdStop; open: boolean; onClose: () => void; onDone: (result: HandoverResult) => void }) {
+  const queue = useOfflineQueue();
+  const { say } = useVoice();
   const { tinydrop } = useExperience();
   const pinLength = tinydrop?.features.pin_length ?? 4;
   const pending = stop.students.filter((s) => s.status === 'pending');
@@ -72,13 +86,20 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
   const confirm = async (body: Record<string, unknown>) => {
     setBusy(true);
     setError(null);
+    const handed = pending.filter((s) => selected.includes(s.student_uuid)).map((s) => firstName(s.full_name));
     try {
-      const res = await td<{ trip: TdTrip }>(`stops/${stop.uuid}/confirm`, { method: 'POST', body: { ...body, student_uuids: selected } });
+      const res = await queue.send('confirm', trip, stop, { ...body, student_uuids: selected });
       navigator.vibrate?.(80);
-      onDone(res.trip);
+      onDone(
+        res.status === 'sent'
+          ? { trip: res.trip, names: handed, method: String(body.method), queued: false, warning: res.warning }
+          : { trip: null, names: handed, method: String(body.method), queued: true }
+      );
     } catch (err) {
       const message = (err as Error).message;
-      setError(body.method === 'pin' && /pin/i.test(message) ? "That code doesn't match. Ask the parent to read it again from their TinyDrop app." : message);
+      const wrongCode = body.method === 'pin' && /pin/i.test(message);
+      setError(wrongCode ? "That code doesn't match. Ask the parent to read it again from their TinyDrop app." : message);
+      if (wrongCode) say('Code did not match. Try again.', { interrupt: true });
       if (body.method === 'pin') {
         setShake(true);
         navigator.vibrate?.([60, 40, 60]);
@@ -149,6 +170,11 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
       {mode === 'code' && selected.length > 0 && (
         <div>
           <p className="mb-3 text-center text-[16px]">Ask the parent for the {pinLength}-digit code for {names.join(' and ')}.</p>
+          {!queue.online && (
+            <p className="mb-3 rounded-xl bg-black p-3 text-center text-[14px] font-semibold text-accent">
+              No signal. The code is saved and checked when signal returns. If the parent is unsure, take a signature instead.
+            </p>
+          )}
           <Keypad length={pinLength} value={pin} onChange={setPin} shake={shake} />
         </div>
       )}
@@ -191,8 +217,8 @@ export function HandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdT
 }
 
 /** At school: one confirmation for everyone getting off (pickup) or on (drop-off), with an optional signature. */
-export function SchoolHandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdTrip; stop: TdStop; open: boolean; onClose: () => void; onDone: (trip: TdTrip) => void }) {
-  const td = useTd();
+export function SchoolHandoverSheet({ trip, stop, open, onClose, onDone }: { trip: TdTrip; stop: TdStop; open: boolean; onClose: () => void; onDone: (result: HandoverResult) => void }) {
+  const queue = useOfflineQueue();
   const pad = useRef<SignaturePadHandle>(null);
   const [signed, setSigned] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -204,11 +230,9 @@ export function SchoolHandoverSheet({ trip, stop, open, onClose, onDone }: { tri
     setError(null);
     try {
       const signature = signed ? pad.current?.toPng() : null;
-      const res = await td<{ trip: TdTrip }>(`stops/${stop.uuid}/confirm`, {
-        method: 'POST',
-        body: { method: signature ? 'signature' : 'school_batch', signature, notes: pickup ? 'Received by the duty teacher' : 'Boarded at school' },
-      });
-      onDone(res.trip);
+      const method = signature ? 'signature' : 'school_batch';
+      const res = await queue.send('confirm', trip, stop, { method, signature, notes: pickup ? 'Received by the duty teacher' : 'Boarded at school' });
+      onDone(res.status === 'sent' ? { trip: res.trip, names: [], method, queued: false } : { trip: null, names: [], method, queued: true });
     } catch (err) {
       setError((err as Error).message);
     } finally {

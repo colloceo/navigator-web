@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useChannel } from '../../contexts/RealtimeContext';
+import { storage } from '../../utils/storage';
 import { useTd, type TdAlert, type TdTrip } from './api';
 
-/** Today's trips for this driver; refreshed every 30 s, on focus, and on any trip event. */
+/** Today's trips for this driver; refreshed every 30 s, on focus, and on any trip event. Kept on the phone for dead zones. */
 export function useTodayTrips() {
   const td = useTd();
-  const [trips, setTrips] = useState<TdTrip[] | null>(null);
+  const [trips, setTrips] = useState<TdTrip[] | null>(() => storage.getMap<TdTrip[]>('td_trips'));
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await td<{ trips: TdTrip[] }>('trips');
       setTrips(res?.trips ?? []);
+      storage.setMap('td_trips', res?.trips ?? []);
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -32,11 +34,19 @@ export function useTodayTrips() {
   return { trips, error, reload: load, setTrips };
 }
 
-/** One trip, kept live: socket events on the trip channel plus a 10 s poll while it runs. */
+/**
+ * One trip, kept live: socket events on the trip channel plus a 10 s poll while it runs.
+ * The last copy is kept on the phone, so the trip still opens with no signal.
+ */
 export function useTrip(id: string | undefined) {
   const td = useTd();
-  const [trip, setTrip] = useState<TdTrip | null>(null);
+  const [trip, setTripState] = useState<TdTrip | null>(() => (id ? storage.getMap<TdTrip>(`td_trip:${id}`) : null));
   const [error, setError] = useState<string | null>(null);
+
+  const setTrip = useCallback((next: TdTrip) => {
+    setTripState(next);
+    storage.setMap(`td_trip:${next.public_id}`, next);
+  }, []);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -47,7 +57,7 @@ export function useTrip(id: string | undefined) {
     } catch (err) {
       setError((err as Error).message);
     }
-  }, [id, td]);
+  }, [id, td, setTrip]);
 
   useEffect(() => {
     void load();

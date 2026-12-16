@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, HeartPulse, KeyRound, MessageSquareText, Navigation, Phone, Siren } from 'lucide-react';
+import { ArrowLeft, Clock, CloudUpload, HeartPulse, KeyRound, MessageSquareText, Navigation, Phone, Siren, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useDriverLocation, useFastLocation } from '../../../contexts/LocationContext';
 import { useExperience } from '../../../contexts/ExperienceContext';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
-import { HandoverSheet, SchoolHandoverSheet } from '../components/HandoverSheet';
+import { HandoverSheet, SchoolHandoverSheet, type HandoverResult } from '../components/HandoverSheet';
 import { DelaySheet, SosSheet } from '../components/SafetySheets';
 import { SweepSheet } from '../components/SweepSheet';
 import { TripMap } from '../components/TripMap';
 import { useTrip } from '../hooks';
 import { useShell } from '../TinyDropShell';
-import { distanceLabel, firstName, gateName, metersBetween, rollCall, timeOf, tripLabel, useTd, type TdStop, type TdStudent, type TdTrip } from '../api';
+import { applyQueued, SyncStrip, useOfflineQueue } from '../offlineQueue';
+import { spokenList, useVoice } from '../voice';
+import { distanceLabel, firstName, gateName, metersBetween, rollCall, timeOf, tripLabel, type TdStop, type TdStudent, type TdTrip } from '../api';
 
 function studentState(s: TdStudent, direction: TdTrip['direction']) {
   switch (s.status) {
@@ -27,8 +29,21 @@ function studentState(s: TdStudent, direction: TdTrip['direction']) {
   }
 }
 
+/** What the read-aloud says about the stop the bus is heading to. */
+function nextStopLine(trip: TdTrip, stop: TdStop) {
+  if (stop.stop_type === 'school') {
+    const onBoard = rollCall(trip).onBoard;
+    return `Next stop: ${trip.school_name ?? 'school'}.${trip.direction === 'pickup' && onBoard ? ` ${onBoard} ${onBoard === 1 ? 'child' : 'children'} on board.` : ''}`;
+  }
+  const waiting = stop.students.filter((s) => s.status === 'pending').map((s) => firstName(s.full_name));
+  const where = [gateName(stop.label), stop.address ? gateName(stop.address, '') : ''].filter(Boolean).join(', ');
+  if (waiting.length === 0) return `Next stop: ${where}. No children waiting.`;
+  return `Next stop: ${where}. ${waiting.length} ${waiting.length === 1 ? 'child' : 'children'}: ${spokenList(waiting)}.`;
+}
+
 function ChildRow({ s, trip, unread }: { s: TdStudent; trip: TdTrip; unread: number }) {
-  const state = studentState(s, trip.direction);
+  const base = studentState(s, trip.direction);
+  const state = s.queued ? { text: `${base.text}, saved, sending when there is signal`, tone: 'text-ink2' } : base;
   return (
     <li className="flex items-center gap-3 py-2.5">
       <div className="min-w-0 flex-1">
@@ -113,13 +128,23 @@ function StopCard({ trip, stop, distance, onArrive, onHandover, busy }: { trip: 
 
 export function TripPage() {
   const { id } = useParams();
-  const td = useTd();
   const navigate = useNavigate();
   const { tinydrop } = useExperience();
   const { reloadTrips } = useShell();
-  const { trip, error, setTrip } = useTrip(id);
+  const { trip: serverTrip, error, setTrip } = useTrip(id);
+  const queue = useOfflineQueue();
+  const voice = useVoice();
+  const { say } = voice;
+  // The server's trip with arrivals and handovers saved on this phone (no signal) applied on top.
+  const trip = useMemo(() => (serverTrip ? applyQueued(serverTrip, queue.items) : null), [serverTrip, queue.items]);
+  const queuedHere = queue.items.filter((i) => i.tripId === trip?.public_id).length;
   const { position } = useDriverLocation();
   useFastLocation(trip?.status === 'in_progress');
+
+  // Saved handovers sent in the background bring back the server's latest trip.
+  useEffect(() => {
+    if (queue.syncedTrip && queue.syncedTrip.public_id === id) setTrip(queue.syncedTrip);
+  }, [queue.syncedTrip, id, setTrip]);
 
   const [handover, setHandover] = useState(false);
   const [sos, setSos] = useState(false);
@@ -127,6 +152,13 @@ export function TripPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'warn' | 'bad' } | null>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), notice.tone === 'bad' ? 15000 : 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const current = trip?.stops.find((s) => s.is_current) ?? null;
   const distance = useMemo(() => {
@@ -138,10 +170,52 @@ export function TripPage() {
   const nearGate = !!current && current.stop_type === 'home' && ['pending', 'approaching'].includes(current.status) && distance != null && distance <= radius && dismissed !== current.uuid;
 
   useEffect(() => {
-    if (nearGate) navigator.vibrate?.([200, 100, 200]);
+    if (!nearGate || !current) return;
+    navigator.vibrate?.([200, 100, 200]);
+    say(`Arriving at ${gateName(current.label)}.`, { interrupt: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nearGate]);
 
-  const needsSweep = !!trip && !!tinydrop?.features.sweep && !trip.driver_state.sweep_at && (trip.status === 'completed' || (trip.status === 'in_progress' && trip.pending_students === 0 && !current));
+  // Read the next stop out whenever it changes (and once when the trip opens).
+  const spokenStop = useRef<string | null>(null);
+  useEffect(() => {
+    if (!trip || trip.status !== 'in_progress') return;
+    const key = current?.uuid ?? 'done';
+    if (spokenStop.current === key) return;
+    const first = spokenStop.current === null;
+    spokenStop.current = key;
+    // A moment's wait lets "Amani handed over" go first when a handover moved the bus on.
+    const line = current ? nextStopLine(trip, current) : first ? null : 'Last stop done. Please check the bus is empty.';
+    if (line) setTimeout(() => say(line), 600);
+  }, [trip, current, say]);
+
+  const toggleVoice = () => {
+    const on = !voice.enabled;
+    voice.setEnabled(on);
+    if (on && trip?.status === 'in_progress' && current) setTimeout(() => say(nextStopLine(trip, current)), 50);
+  };
+
+  const handedOver = (result: HandoverResult) => {
+    setHandover(false);
+    if (result.trip) setTrip(result.trip);
+    void reloadTrips();
+    const who = spokenList(result.names);
+    const what = result.method === 'no_show' ? `${who} marked not here.` : who ? `${who} handed over.` : 'Handover done.';
+    if (result.warning) {
+      setNotice({ text: result.warning, tone: 'bad' });
+      say(`${what} The code did not match. The school has been told.`);
+    } else if (result.queued) {
+      const text = result.method === 'pin' ? 'No signal. Code saved, it will be checked when signal returns.' : 'No signal. Handover saved, it will send when signal returns.';
+      setNotice({ text, tone: 'warn' });
+      say(`${what} ${text}`);
+    } else {
+      say(what);
+    }
+  };
+
+  // The empty-bus check waits for every saved handover to reach the school.
+  const allDone = !!trip && (trip.status === 'completed' || (trip.status === 'in_progress' && trip.pending_students === 0 && !current));
+  const needsSweep = !!trip && !!tinydrop?.features.sweep && !trip.driver_state.sweep_at && allDone && queuedHere === 0;
 
   if (error && !trip) return <p className="p-6 text-[16px] text-bad">{error}</p>;
   if (!trip) return <LoadingSpinner className="min-h-[60dvh]" />;
@@ -151,8 +225,8 @@ export function TripPage() {
     setBusy(true);
     setActionError(null);
     try {
-      const res = await td<{ trip: TdTrip }>(`stops/${current.uuid}/arrive`, { method: 'POST', body: {} });
-      setTrip(res.trip);
+      const res = await queue.send('arrive', trip, current, {});
+      if (res.status === 'sent') setTrip(res.trip);
       setHandover(true);
     } catch (err) {
       setActionError((err as Error).message);
@@ -179,10 +253,21 @@ export function TripPage() {
             {trip.driver_state.delay && `, told families ${trip.driver_state.delay.minutes} min late`}
           </p>
         </div>
+        {voice.supported && (
+          <button
+            type="button"
+            onClick={toggleVoice}
+            aria-pressed={voice.enabled}
+            aria-label={voice.enabled ? 'Read aloud is on. Turn it off' : 'Turn on read aloud'}
+            className={`flex h-11 w-11 items-center justify-center rounded-xl border ${voice.enabled ? 'border-black bg-accent text-black' : 'border-line'}`}
+          >
+            {voice.enabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+          </button>
+        )}
         {trip.status === 'in_progress' && (
           <>
             <button type="button" onClick={() => setLate(true)} aria-label="Running late" className="flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-[14px] font-bold">
-              <Clock className="h-5 w-5" aria-hidden="true" /> Late
+              <Clock className="h-5 w-5" aria-hidden="true" /> <span className="hidden min-[420px]:inline">Late</span>
             </button>
             <button type="button" onClick={() => setSos(true)} className="flex h-11 items-center gap-1.5 rounded-xl bg-bad px-3 text-[14px] font-bold text-white">
               <Siren className="h-5 w-5" aria-hidden="true" /> SOS
@@ -190,6 +275,9 @@ export function TripPage() {
           </>
         )}
       </header>
+      <div className="sticky top-[calc(3.75rem+env(safe-area-inset-top))] z-30">
+        <SyncStrip />
+      </div>
 
       <TripMap trip={trip} position={position} className="h-[34dvh] min-h-[200px] w-full" />
 
@@ -208,6 +296,46 @@ export function TripPage() {
           <StopCard trip={trip} stop={current} distance={distance} busy={busy} onArrive={arrive} onHandover={() => setHandover(true)} />
         )}
         {actionError && <p className="text-[15px] font-semibold text-bad">{actionError}</p>}
+
+        {notice && (
+          <div role="status" className={`flex items-start gap-3 rounded-2xl p-4 text-[15px] font-semibold ${notice.tone === 'bad' ? 'bg-bad text-white' : 'bg-black text-accent'}`}>
+            <p className="min-w-0 flex-1">{notice.text}</p>
+            <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        )}
+
+        {queue.notices
+          .filter((n) => n.tripId === trip.public_id)
+          .map((n) => (
+            <div key={n.id} role="alert" className="flex items-start gap-3 rounded-2xl border-2 border-bad bg-sheet p-4">
+              <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-bad" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold">{n.text}</p>
+                {trip.driver_state.school?.phone && (
+                  <a href={`tel:${trip.driver_state.school.phone}`} className="mt-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-black px-4 text-[15px] font-bold text-white">
+                    <Phone className="h-4 w-4" aria-hidden="true" /> Call the school
+                  </a>
+                )}
+              </div>
+              <button type="button" onClick={() => queue.dismissNotice(n.id)} aria-label="Dismiss" className="-m-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          ))}
+
+        {allDone && queuedHere > 0 && (
+          <div className="flex items-start gap-3 rounded-2xl border-2 border-black bg-sheet p-4">
+            <CloudUpload className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-[16px] font-bold">Every stop is done</p>
+              <p className="mt-1 text-[15px] text-ink2">
+                {queuedHere === 1 ? '1 handover is' : `${queuedHere} handovers are`} saved on this phone. Finish the trip when they have been sent; keep the app open where there is signal.
+              </p>
+            </div>
+          </div>
+        )}
 
         {trip.status === 'completed' && (
           <div className="rounded-2xl border-2 border-ok bg-ok/10 p-4">
@@ -280,11 +408,7 @@ export function TripPage() {
           stop={current}
           open={handover}
           onClose={() => setHandover(false)}
-          onDone={(next) => {
-            setHandover(false);
-            setTrip(next);
-            void reloadTrips();
-          }}
+          onDone={handedOver}
         />
       )}
       {current && current.stop_type === 'school' && (
@@ -293,11 +417,7 @@ export function TripPage() {
           stop={current}
           open={handover}
           onClose={() => setHandover(false)}
-          onDone={(next) => {
-            setHandover(false);
-            setTrip(next);
-            void reloadTrips();
-          }}
+          onDone={handedOver}
         />
       )}
       <SosSheet trip={trip} open={sos} onClose={() => setSos(false)} />

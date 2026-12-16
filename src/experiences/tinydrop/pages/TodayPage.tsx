@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bus, ChevronRight, ClipboardCheck } from 'lucide-react';
+import { Bus, ChevronRight, ClipboardCheck, Volume2, VolumeX } from 'lucide-react';
 import { useApi, useAuth } from '../../../contexts/AuthContext';
 import { useExperience } from '../../../contexts/ExperienceContext';
 import type { Driver } from '../../../types';
@@ -8,6 +8,8 @@ import { ChecklistSheet } from '../components/ChecklistSheet';
 import { PushCard } from '../components/PushCard';
 import { TdPageHeader, useShell } from '../TinyDropShell';
 import { timeOf, tripLabel, useTd, type TdTrip } from '../api';
+import { useOfflineQueue } from '../offlineQueue';
+import { useVoice } from '../voice';
 
 function statusLine(t: TdTrip) {
   if (t.status === 'in_progress') return `On the road: ${t.confirmed_students} of ${t.total_students} children handed over`;
@@ -23,6 +25,7 @@ function TripCard({ trip, primary }: { trip: TdTrip; primary: boolean }) {
   const { tinydrop } = useExperience();
   const { reloadTrips } = useShell();
   const navigate = useNavigate();
+  const queue = useOfflineQueue();
   const [checking, setChecking] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +78,10 @@ function TripCard({ trip, primary }: { trip: TdTrip; primary: boolean }) {
               <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
               {trip.driver_state.checklist ? 'Redo the vehicle check' : 'Vehicle check'}
             </button>
+          ) : queue.items.length > 0 ? (
+            <p className="rounded-xl bg-black p-4 text-center text-[15px] font-bold text-accent">
+              Waiting for signal to send {queue.items.length === 1 ? '1 saved handover' : `${queue.items.length} saved handovers`} before this trip can start.
+            </p>
           ) : (
             <button type="button" disabled={starting} onClick={start} className="min-h-[56px] w-full rounded-xl bg-black text-[17px] font-bold text-white disabled:opacity-60">
               {starting ? 'Starting the trip' : 'Start trip'}
@@ -106,6 +113,32 @@ function TripCard({ trip, primary }: { trip: TdTrip; primary: boolean }) {
   );
 }
 
+/** Read-aloud is off until the driver turns it on here or on the trip screen. */
+function ReadAloudCard() {
+  const voice = useVoice();
+  if (!voice.supported) return null;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={voice.enabled}
+      onClick={() => voice.setEnabled(!voice.enabled)}
+      className="mx-4 mt-4 flex min-h-[64px] w-[calc(100%-2rem)] items-center gap-3 rounded-2xl border border-line bg-sheet px-4 text-left"
+    >
+      <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${voice.enabled ? 'bg-accent text-black' : 'bg-raised'}`} aria-hidden="true">
+        {voice.enabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[16px] font-bold">Read aloud {voice.enabled ? 'is on' : 'is off'}</span>
+        <span className="block text-[14px] text-ink2">Hear the next stop and each handover, so your eyes stay on the road.</span>
+      </span>
+      <span className={`relative h-7 w-12 shrink-0 rounded-full ${voice.enabled ? 'bg-black' : 'bg-line'}`} aria-hidden="true">
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-accent transition-all ${voice.enabled ? 'left-6' : 'left-1'}`} />
+      </span>
+    </button>
+  );
+}
+
 export function TodayPage() {
   const { trips, active } = useShell();
   const { driver } = useAuth();
@@ -115,6 +148,7 @@ export function TodayPage() {
     <div>
       <TdPageHeader title={`Hello, ${(driver?.name ?? 'driver').split(' ')[0]}`} subtitle={today} />
       <PushCard />
+      <ReadAloudCard />
       {trips === null && <p className="px-4 pt-6 text-[16px] text-muted">Loading today's trips</p>}
       {trips?.length === 0 && (
         <div className="mx-4 mt-6 rounded-2xl border border-line bg-sheet p-5">

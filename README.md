@@ -104,6 +104,23 @@ What the driver can do:
 
 Maps use OpenStreetMap tiles (Leaflet), so no Google key is needed for this interface.
 
+**Read aloud:** off until the driver turns it on (Today, or the speaker button on the trip screen). It is saved per driver on that phone. When on, the phone's own voice (`speechSynthesis`, an English voice, Kenyan if the phone has one) reads:
+- the next stop and the children waiting there;
+- "Arriving at …" at the gate;
+- each handover or "not here";
+- a wrong code;
+- a handover saved with no signal.
+
+**No signal (dead zones):**
+- **Saving:** arrivals and handovers are sent straight away when there is signal. With no signal, or no answer within 8 seconds, they are saved on the phone (`td_queue:<driver>` in local storage). The trip screen moves on as if they were sent.
+- **Sending:** saved items go to the server in order when signal returns, when the app comes back to the front, and every 20 seconds.
+  - Each carries a `client_ref`, so a resend is applied only once, and the time it really happened.
+  - A code typed with no signal is checked on arrival. If it doesn't match, the handover is still recorded and the school is flagged to call the family.
+- **Signs on screen:**
+  - a strip under the header shows "No signal" and how many handovers are waiting;
+  - starting another trip and the empty-bus check wait until everything is sent.
+- **Keeping:** the last copy of today's trips and each opened trip is kept on the phone, and saved handovers survive signing out.
+
 **Push notifications:** these work in the TinyDrop interface when the server has VAPID keys (`php artisan tinydrop:vapid-keys`).
 - The driver turns them on from Today or Alerts.
 - On iPhone, push needs the app added to the Home Screen (iOS 16.4 or later).

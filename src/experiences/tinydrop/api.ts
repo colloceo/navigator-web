@@ -16,6 +16,8 @@ export type TdStudent = {
   confirmed_at?: string | null;
   notes?: string | null;
   primary_guardian?: { name?: string | null; phone?: string | null; relationship?: string | null } | null;
+  /** Handed over on this phone with no signal; not sent yet. */
+  queued?: boolean;
 };
 
 export type TdStop = {
@@ -35,6 +37,8 @@ export type TdStop = {
   arrived_at?: string | null;
   completed_at?: string | null;
   students: TdStudent[];
+  /** Has an arrival or handover saved on this phone that is not sent yet. */
+  queued?: boolean;
 };
 
 export type TdTrip = {
@@ -64,6 +68,7 @@ export type TdTrip = {
     sweep_at: string | null;
     delay: { minutes: number; reason?: string | null; at: string } | null;
     sos: { at: string; open?: boolean } | null;
+    flags?: { stop_id: string; label: string; students?: string; at: string }[];
     unread: Record<string, number>;
     school: { name?: string | null; phone?: string | null } | null;
   };

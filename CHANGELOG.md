@@ -19,6 +19,12 @@ The organisation now chooses which interface its drivers get, and the first new 
   - messages with families, one thread per child, with quick replies;
   - an alerts inbox, and browser push notifications for: trip ready, child not riding, a parent's message, trip cancelled, gate moved.
 - The service worker now also loads `public/tinydrop-push.js` (push and notification taps).
+- **Read aloud:** the phone reads the next stop, the arrival at each gate and every handover. It is off until the driver turns it on, from Today or the speaker button on the trip screen.
+- **Handovers with no signal:**
+  - arrivals and handovers made in a dead zone are saved on the phone, shown as done, and sent in order when signal returns, keeping the time they really happened;
+  - each is applied once even if sent twice;
+  - a strip shows "No signal" and how many handovers are waiting;
+  - a code that turns out not to match is still recorded, and the school is told.
 
 ## 1.1.0 (2026-12-15)
 
