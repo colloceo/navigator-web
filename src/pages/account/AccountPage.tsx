@@ -5,7 +5,9 @@ import { Avatar } from '../../components/ui/Avatar';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { Sheet } from '../../components/ui/Sheet';
 import { useAppearance, type ThemeMode } from '../../contexts/AppearanceContext';
+import { ProgressSummary } from '../../components/ProgressSummary';
 import { useApi, useAuth } from '../../contexts/AuthContext';
+import { useExperience } from '../../contexts/ExperienceContext';
 import { useDriverOrders } from '../../hooks/useDriverOrders';
 import { useDriverPush } from '../../hooks/useDriverPush';
 import { useResource } from '../../hooks/useResource';
@@ -37,6 +39,8 @@ export function AccountPage() {
   const [switching, setSwitching] = useState(false);
   const [editing, setEditing] = useState<Field | null>(null);
   const [photoSheet, setPhotoSheet] = useState(false);
+  // This page is shared with the TinyDrop interface; the progress summary is for the standard one.
+  const standard = useExperience().experience.id === 'standard';
 
   // The app reads the driver's own current organisation (a driver token can't list /organizations).
   const loadOrg = useCallback(
@@ -88,14 +92,18 @@ export function AccountPage() {
             </button>
           </section>
 
-          <section className="section-card p-4">
-            <h2 className="mb-3 text-sm font-semibold text-ink">Today</h2>
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              <Stat label="Active orders" value={String(stats.active)} />
-              <Stat label="Earned" value={earned} />
-              <Stat label="Time left" value={stats.remaining ? formatDuration(stats.remaining) : '–'} />
-            </dl>
-          </section>
+          {standard ? (
+            <ProgressSummary />
+          ) : (
+            <section className="section-card p-4">
+              <h2 className="mb-3 text-sm font-semibold text-ink">Today</h2>
+              <dl className="grid grid-cols-3 gap-2 text-center">
+                <Stat label="Active orders" value={String(stats.active)} />
+                <Stat label="Earned" value={earned} />
+                <Stat label="Time left" value={stats.remaining ? formatDuration(stats.remaining) : '–'} />
+              </dl>
+            </section>
+          )}
 
           <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Personal information</h2>
