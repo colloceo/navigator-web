@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  CloudOff,
+  Coins,
   FileText,
   Loader2,
   Mail,
@@ -29,6 +31,7 @@ import { StopsRail } from "../../components/OrderCard";
 import { ProofCapture } from "../../components/ProofCapture";
 import { Avatar } from "../../components/ui/Avatar";
 import { Badge } from "../../components/ui/Badge";
+import { ConfirmSheet } from "../../components/ui/ConfirmSheet";
 import { ErrorNote } from "../../components/ui/ErrorNote";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { Sheet } from "../../components/ui/Sheet";
@@ -38,6 +41,7 @@ import { useApi, useAuth } from "../../contexts/AuthContext";
 import { useFastLocation } from "../../contexts/LocationContext";
 import { useChannel } from "../../contexts/RealtimeContext";
 import { useOfferActions } from "../../hooks/useOrderActions";
+import { useOnline } from "../../hooks/useOnline";
 import { useOrderRoute } from "../../hooks/useOrderRoute";
 import { useResource } from "../../hooks/useResource";
 import { asList } from "../../services/api";
@@ -81,7 +85,14 @@ type Step =
   | { kind: "confirm-undispatched"; action: "start" | "advance" }
   | { kind: "change-stop" }
   | { kind: "entity"; entity: Entity }
-  | { kind: "destination-changed"; from: Place; to: Place };
+  | { kind: "destination-changed"; from: Place; to: Place }
+  | { kind: "confirm-finish"; activity: Activity }
+  | { kind: "confirm-decline" };
+
+/** Steps that close the job: a mis-tap can't be undone, so the one-tap button asks first. */
+function finishesJob(activity: Activity): boolean {
+  return !!activity.complete || ["completed", "delivered"].includes(activity.code);
+}
 
 export function OrderDetailPage() {
   const { id = "" } = useParams();
@@ -112,6 +123,8 @@ export function OrderDetailPage() {
   useFastLocation(inProgress && !!driver?.online);
   const offer = useOfferActions(order ?? null);
   const offerExpired = useOfferExpired(order ?? null);
+  const toast = useToast();
+  const online = useOnline();
   // Saved changes for this order: once they reach the server, show the order as it now is.
   const queued = useStatusQueue(id);
   const waitingCount = useRef(queued.items.length);
@@ -128,7 +141,6 @@ export function OrderDetailPage() {
   const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const toast = useToast();
   const [jobDone, setJobDone] = useState<{ order: Order; earnedBefore: unknown } | null>(null);
   const close = () => setStep({ kind: "closed" });
 
@@ -270,24 +282,35 @@ export function OrderDetailPage() {
     setBusy("start");
     setActionError(null);
     try {
-      const started = await api<Order>(`orders/${id}/start`, {
-        method: "POST",
+      const sent = await sendOrSave<Order>(api, {
+        orderId: id,
+        kind: "start",
+        path: `orders/${id}/start`,
         body: skipDispatch ? { skipDispatch: true } : {},
+        label: "Order started",
       });
-      applyOrder(started);
       close();
+      // No signal: saved on the phone. The first step waits until the start has reached the server.
+      if (sent === QUEUED) {
+        toast.show(`Order started. ${SAVED_NOTE}.`, { tone: "info" });
+        return;
+      }
+      const started = sent;
+      applyOrder(started);
       // As in the app: if the first step needs no input, take it straight away.
       const next = await nextActivities(
         started?.id ? started : (order as Order),
       ).catch(() => []);
       const only = next.length === 1 ? next[0] : null;
       if (only && only.code !== "dispatched" && !only.require_pod) {
-        applyOrder(
-          await api<Order>(`orders/${id}/update-activity`, {
-            method: "POST",
-            body: { activity: only },
-          }),
-        );
+        const first = await sendOrSave<Order>(api, {
+          orderId: id,
+          kind: "activity",
+          path: `orders/${id}/update-activity`,
+          body: { activity: only },
+          label: activityDone(only, "pickup"),
+        });
+        if (first !== QUEUED) applyOrder(first);
       }
       const first = orderStops(started?.id ? started : (order as Order))[0];
       toast.show(first ? `Order started. Head to pickup: ${placeTitle(first)}` : "Order started.");
@@ -429,11 +452,12 @@ export function OrderDetailPage() {
       <button
         type="button"
         onClick={() => reload()}
-        aria-label="Refresh"
-        className="rounded-lg p-2 text-ink2 hover:text-ink"
+        aria-label="Refresh order"
+        className="icon-btn"
       >
         <RefreshCw
-          className={`h-[18px] w-[18px] ${loading ? "animate-spin" : ""}`}
+          className={`h-[18px] w-[18px] ${loading ? "animate-spin motion-reduce:animate-none" : ""}`}
+          aria-hidden="true"
         />
       </button>
     </header>
@@ -461,15 +485,10 @@ export function OrderDetailPage() {
 
       <div className="flex-1 px-4 pb-32 lg:absolute lg:right-4 lg:top-4 lg:flex lg:max-h-[calc(100dvh-11rem)] lg:w-[400px] lg:flex-col lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-line lg:bg-sheet lg:p-0 lg:shadow-2xl lg:[&_.section-card]:rounded-none lg:[&_.section-card]:border-x-0 lg:[&_.section-card]:border-t-0 lg:[&_.section-card]:bg-transparent">
         {header("hidden lg:flex lg:rounded-t-2xl lg:px-3 lg:pt-3")}
-        {(actionError || offer.error) && step.kind === "closed" && (
-          <div className="mt-3 lg:mx-4">
-            <ErrorNote message={(actionError ?? offer.error)!} />
-          </div>
-        )}
 
         <div
           className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-card p-1 lg:hidden"
-          role="tablist"
+          role="group"
           aria-label="Order sections"
         >
           {(
@@ -482,10 +501,9 @@ export function OrderDetailPage() {
             <button
               key={key}
               type="button"
-              role="tab"
-              aria-selected={mobileTab === key}
+              aria-pressed={mobileTab === key}
               onClick={() => setMobileTab(key)}
-              className={`rounded-lg py-2 text-xs font-semibold transition-colors ${
+              className={`min-h-[44px] rounded-lg text-xs font-semibold transition-colors motion-reduce:transition-none ${
                 mobileTab === key
                   ? "bg-sheet text-ink shadow-sm"
                   : "text-muted hover:text-ink"
@@ -501,7 +519,7 @@ export function OrderDetailPage() {
         {!finished && destination && (
           <section className="section-card p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+              <p className="text-sm font-bold text-ink2">
                 {notStarted || respond
                   ? "Pick up at"
                   : `Stop ${route.currentStop + 1} of ${stops.length}`}
@@ -509,7 +527,7 @@ export function OrderDetailPage() {
               {canChangeStop && (
                 <button
                   type="button"
-                  className="text-xs font-semibold text-accent"
+                  className="-my-2 -mr-2 min-h-[44px] rounded-lg px-2 text-sm font-semibold text-accent hover:bg-accent/10"
                   onClick={() => setStep({ kind: "change-stop" })}
                 >
                   Change stop
@@ -526,14 +544,14 @@ export function OrderDetailPage() {
               <>
                 <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <MiniStat
-                    label="ETA"
+                    label="Arrive in"
                     value={formatDuration(route.etaSeconds)}
                   />
                   <MiniStat
-                    label="Left"
+                    label="Distance left"
                     value={formatDistance(route.distanceRemaining)}
                   />
-                  <MiniStat label="Done" value={`${route.progress}%`} />
+                  <MiniStat label="Route done" value={`${route.progress}%`} />
                 </dl>
                 <div
                   className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-card"
@@ -554,7 +572,7 @@ export function OrderDetailPage() {
                   rel="noreferrer"
                   className="btn-quiet flex-1"
                 >
-                  <Navigation className="h-4 w-4" /> Navigate
+                  <Navigation className="h-4 w-4" aria-hidden="true" /> Navigate
                 </a>
               )}
               {destination.phone && (
@@ -562,10 +580,29 @@ export function OrderDetailPage() {
                   href={`tel:${destination.phone}`}
                   className="btn-quiet flex-1"
                 >
-                  <Phone className="h-4 w-4" /> Call stop
+                  <Phone className="h-4 w-4" aria-hidden="true" /> Call stop
                 </a>
               )}
             </div>
+          </section>
+        )}
+
+        {/* Phones: what matters at the door (instructions, cash to collect) shows with the stops,
+            not only under Details. Desktop shows everything in one card already. */}
+        {(cod || order.notes) && !finished && (
+          <section className="section-card space-y-2 p-4 lg:hidden" aria-label="At the door">
+            {cod && (
+              <p className="flex items-center gap-2 rounded-lg bg-warn/10 px-3 py-2 text-sm font-semibold text-warn">
+                <Coins className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Collect {cod} on delivery
+              </p>
+            )}
+            {order.notes && (
+              <p className="flex gap-2 text-sm text-ink">
+                <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-ink2" aria-hidden="true" />
+                <span className="line-clamp-4 whitespace-pre-line">{order.notes}</span>
+              </p>
+            )}
           </section>
         )}
 
@@ -723,7 +760,18 @@ export function OrderDetailPage() {
         </div>
         {!finished && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-0 lg:mt-auto lg:rounded-b-2xl lg:border-x-0 lg:border-b-0">
+            {!online && (
+              <p role="status" className="mb-2 flex items-center gap-2 text-sm font-semibold text-warn">
+                <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                No signal. Updates are saved and sent when it returns.
+              </p>
+            )}
             <QueuedNote orderId={id} className="mb-2" />
+            {(actionError || offer.error) && step.kind === "closed" && (
+              <div className="mb-2">
+                <ErrorNote message={(actionError ?? offer.error)!} />
+              </div>
+            )}
             {respond ? (
               <>
               <OfferExpiry order={order} className="mb-2 justify-center" />
@@ -731,22 +779,15 @@ export function OrderDetailPage() {
                 <button
                   type="button"
                   className="btn-quiet py-3"
-                  disabled={!!offer.busy}
-                  onClick={async () => {
-                    if (!(await offer.decline())) return;
-                    toast.show("Offer declined.");
-                    navigate("/orders", { replace: true });
-                  }}
+                  disabled={!!offer.busy || queued.items.length > 0}
+                  onClick={() => setStep({ kind: "confirm-decline" })}
                 >
-                  {offer.busy === "decline" && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  )}{" "}
                   Decline
                 </button>
                 <button
                   type="button"
                   className="btn-primary py-3"
-                  disabled={!!offer.busy || offerExpired}
+                  disabled={!!offer.busy || offerExpired || queued.items.length > 0}
                   onClick={async () => {
                     const res = await offer.accept();
                     if (res) {
@@ -760,7 +801,7 @@ export function OrderDetailPage() {
                   }}
                 >
                   {offer.busy === "accept" && (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   )}{" "}
                   Accept
                 </button>
@@ -774,9 +815,9 @@ export function OrderDetailPage() {
                 onClick={() => startOrder()}
               >
                 {busy === "start" ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Play className="h-5 w-5" />
+                  <Play className="h-5 w-5" aria-hidden="true" />
                 )}{" "}
                 Start order
               </button>
@@ -785,14 +826,21 @@ export function OrderDetailPage() {
                 type="button"
                 className="btn-primary w-full py-3.5 text-[15px]"
                 disabled={!!busy}
-                onClick={onlyStep && !queued.items.length ? () => chooseActivity(onlyStep) : openStatusUpdate}
+                onClick={
+                  onlyStep && !queued.items.length
+                    ? () =>
+                        finishesJob(onlyStep) && !onlyStep.require_pod
+                          ? setStep({ kind: "confirm-finish", activity: onlyStep })
+                          : chooseActivity(onlyStep)
+                    : openStatusUpdate
+                }
               >
                 {busy ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
                 ) : onlyStep?.require_pod ? (
-                  <Camera className="h-5 w-5" />
+                  <Camera className="h-5 w-5" aria-hidden="true" />
                 ) : onlyStep ? (
-                  <CheckCircle2 className="h-5 w-5" />
+                  <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
                 ) : null}{" "}
                 {onlyStep
                   ? `${activityLabel(onlyStep, stopKind)}${onlyStep.require_pod ? ", add proof" : ""}`
@@ -982,6 +1030,45 @@ export function OrderDetailPage() {
           </div>
         )}
       </Sheet>
+      <ConfirmSheet
+        open={step.kind === "confirm-finish"}
+        title={step.kind === "confirm-finish" ? `${activityLabel(step.activity, stopKind)}?` : ""}
+        body={
+          <>
+            {destination ? <>This marks the job at <span className="font-semibold text-ink">{placeTitle(destination)}</span> as done.</> : "This marks the job as done."}{" "}
+            It can't be undone from the app.
+          </>
+        }
+        confirmLabel={step.kind === "confirm-finish" ? activityLabel(step.activity, stopKind) : "Confirm"}
+        onCancel={close}
+        onConfirm={() => {
+          if (step.kind !== "confirm-finish") return;
+          // Close first: progress and any error then show on the action bar, where the driver looks.
+          const activity = step.activity;
+          close();
+          void sendActivity(activity);
+        }}
+      />
+      <ConfirmSheet
+        open={step.kind === "confirm-decline"}
+        title="Decline this offer?"
+        body="It goes to another driver, and you can't take it back."
+        confirmLabel="Decline offer"
+        tone="danger"
+        busy={offer.busy === "decline"}
+        onCancel={close}
+        onConfirm={async () => {
+          const res = await offer.decline();
+          close();
+          if (!res) return;
+          if (res === "queued") {
+            toast.show(`Offer declined. ${SAVED_NOTE}.`, { tone: "info" });
+            return;
+          }
+          toast.show("Offer declined.");
+          navigate("/orders", { replace: true });
+        }}
+      />
       <JobDoneSheet order={jobDone?.order ?? null} earnedBefore={jobDone?.earnedBefore} onClose={() => setJobDone(null)} />
     </div>
   );
@@ -1011,7 +1098,7 @@ function groupEntities(
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg bg-card px-2 py-2">
-      <dt className="text-[11px] text-muted">{label}</dt>
+      <dt className="text-xs text-muted">{label}</dt>
       <dd className="text-[17px] font-bold tabular-nums text-ink lg:text-base">{value}</dd>
     </div>
   );
@@ -1031,8 +1118,12 @@ function ContactButton({
       <span
         className="btn-quiet cursor-not-allowed px-2 opacity-40"
         aria-disabled="true"
+        title={`No ${label === "Email" ? "email" : "phone number"} on file`}
       >
         {icon} {label}
+        <span className="sr-only">
+          {`, no ${label === "Email" ? "email" : "phone number"} on file`}
+        </span>
       </span>
     );
   return (
@@ -1071,16 +1162,18 @@ function SheetError({ message }: { message: string }) {
   );
 }
 
+/** Back to wherever the driver came from (the dashboard, a prompt, Orders); Orders on a fresh open. */
 function BackButton() {
   const navigate = useNavigate();
+  const canGoBack = ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0;
   return (
     <button
       type="button"
-      onClick={() => navigate("/orders")}
+      onClick={() => (canGoBack ? navigate(-1) : navigate("/orders"))}
       aria-label="Back"
-      className="rounded-lg p-2 text-ink2 hover:text-ink"
+      className="icon-btn"
     >
-      <ArrowLeft className="h-5 w-5" />
+      <ArrowLeft className="h-5 w-5" aria-hidden="true" />
     </button>
   );
 }

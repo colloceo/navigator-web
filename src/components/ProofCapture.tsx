@@ -1,28 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Camera, CloudOff, Loader2, QrCode, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import { useApi } from '../contexts/AuthContext';
+import { useOnline } from '../hooks/useOnline';
 import type { Activity } from '../types';
 import { photoToBase64, stripDataUrl } from '../utils/image';
 import { SignaturePad, type SignaturePadHandle } from './SignaturePad';
 import { ErrorNote } from './ui/ErrorNote';
 
 type Method = 'photo' | 'signature' | 'scan';
-
-/** Whether the browser thinks it has a connection. */
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
-}
 
 export function proofMethodOf(activity: Activity): Method {
   const value = String(activity.pod_method ?? '').toLowerCase();

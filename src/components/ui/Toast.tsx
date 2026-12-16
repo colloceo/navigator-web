@@ -53,16 +53,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-[70] flex justify-center px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:pl-64" aria-live="polite" role="status">
+      {/* Phones: above the tab bar or the order's action bar, clear of the header's back and refresh
+          buttons. Desktop: top centre. Only the close button takes taps, so the banner never blocks
+          what is under it. */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-[70] flex justify-center px-3 lg:bottom-auto lg:top-0 lg:pl-64 lg:pt-4"
+        aria-live="polite"
+        role="status"
+      >
         {toast && (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-xl border border-accent/40 bg-sheet px-4 py-3 shadow-xl transition-all duration-200 ease-out motion-reduce:transition-none ${
-              shown ? 'translate-y-0 opacity-100' : '-translate-y-3 opacity-0 motion-reduce:translate-y-0'
+            className={`flex w-full max-w-md items-center gap-3 rounded-xl border border-accent/40 bg-sheet py-1.5 pl-4 pr-1.5 shadow-xl transition-all duration-200 ease-out motion-reduce:transition-none ${
+              shown ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0 motion-reduce:translate-y-0 lg:-translate-y-3'
             }`}
           >
-            <Icon className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
-            <p className="min-w-0 flex-1 text-sm font-semibold text-ink">{toast.message}</p>
+            <Icon className="h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
+            <p className="min-w-0 flex-1 py-1.5 text-sm font-semibold text-ink">{toast.message}</p>
             <button
               type="button"
               onClick={() => {
@@ -70,9 +77,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 setToast(null);
               }}
               aria-label="Dismiss"
-              className="-m-1 shrink-0 rounded-lg p-1 text-muted hover:bg-card hover:text-ink"
+              className="icon-btn pointer-events-auto shrink-0"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         )}

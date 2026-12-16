@@ -11,7 +11,7 @@ import { storage } from '../utils/storage';
 export type QueuedItem = {
   id: string;
   orderId: string;
-  kind: 'activity' | 'accept';
+  kind: 'activity' | 'accept' | 'decline' | 'start';
   /** API path, e.g. `orders/{id}/update-activity`. */
   path: string;
   body: unknown;
