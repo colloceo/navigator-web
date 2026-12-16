@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, CloudOff, Loader2, QrCode, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import { useApi } from '../contexts/AuthContext';
 import { useOnline } from '../hooks/useOnline';
@@ -26,7 +26,7 @@ const TITLES: Record<Method, { icon: typeof Camera; text: string }> = {
  * Captures proof of delivery and hands back the proof id. Proof goes to the server
  * before the status change, so an order is never marked delivered without it.
  */
-export function ProofCapture({ orderId, activity, onCaptured }: { orderId: string; activity: Activity; onCaptured: (proofId: string | undefined) => void }) {
+export function ProofCapture({ orderId, activity, onCaptured, onDirtyChange }: { orderId: string; activity: Activity; onCaptured: (proofId: string | undefined) => void; /** True once a photo, code or signature has been taken, so closing can ask first. */ onDirtyChange?: (dirty: boolean) => void }) {
   const api = useApi();
   const method = proofMethodOf(activity);
   const [photos, setPhotos] = useState<{ preview: string; data: string }[]>([]);
@@ -38,6 +38,11 @@ export function ProofCapture({ orderId, activity, onCaptured }: { orderId: strin
   const fileRef = useRef<HTMLInputElement>(null);
   const { icon: Icon, text } = TITLES[method];
   const online = useOnline();
+  const dirty = photos.length > 0 || code.length > 0 || !signatureEmpty;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty]);
 
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;

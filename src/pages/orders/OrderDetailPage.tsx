@@ -55,8 +55,8 @@ import {
   orderStops,
   placeLine,
   placeTitle,
-  titleize,
 } from "../../utils/format";
+import { sentence } from "../../utils/reportLabels";
 import {
   isDispatched,
   isFinishedOrder,
@@ -66,6 +66,13 @@ import {
 } from "../../utils/orderGroups";
 import { formatDistance, formatDuration } from "../../utils/route";
 import { useIsDesktop } from "../../hooks/useIsDesktop";
+
+// How the driver proves a delivery, in plain words.
+const POD_METHODS: Record<string, string> = {
+  signature: "Signature",
+  photo: "Photo",
+  scan: "Code on the parcel label",
+};
 
 // Statuses dispatch or the store sets; a driver mid-job is not offered them (same list as the app).
 const STORE_ONLY = [
@@ -138,6 +145,11 @@ export function OrderDetailPage() {
   }, [queued.items.length, reload]);
 
   const [step, setStep] = useState<Step>({ kind: "closed" });
+  const [proofDirty, setProofDirty] = useState(false);
+  // A new proof step starts clean.
+  useEffect(() => {
+    if (step.kind !== "proof") setProofDirty(false);
+  }, [step.kind]);
   const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -417,12 +429,11 @@ export function OrderDetailPage() {
 
   const details: [string, string | null | undefined][] = [
     ["Tracking number", order.tracking_number?.tracking_number],
-    ["Internal ID", order.internal_id],
-    ["Type", order.type ? titleize(order.type) : null],
+    ["Type", order.type ? sentence(order.type) : null],
     [
       "Proof of delivery",
       order.pod_method
-        ? titleize(order.pod_method)
+        ? (POD_METHODS[order.pod_method] ?? sentence(order.pod_method))
         : order.pod_required
           ? "Required"
           : null,
@@ -432,7 +443,7 @@ export function OrderDetailPage() {
     ["Created", dayLabel(order.created_at)],
     ...Object.entries(order.custom_fields ?? {}).map(
       ([k, v]) =>
-        [titleize(k), v == null ? null : String(v)] as [string, string | null],
+        [sentence(k), v == null ? null : String(v)] as [string, string | null],
     ),
   ];
 
@@ -898,6 +909,7 @@ export function OrderDetailPage() {
         open={step.kind === "proof"}
         title="Proof of delivery"
         onClose={close}
+        confirmClose={proofDirty ? "Discard this proof? Photos, a code or a signature you took will be lost." : undefined}
       >
         {step.kind === "proof" && (
           <>
@@ -905,6 +917,7 @@ export function OrderDetailPage() {
               orderId={order.id}
               activity={step.activity}
               onCaptured={(proofId) => sendActivity(step.activity, proofId)}
+              onDirtyChange={setProofDirty}
             />
             {busy === step.activity.code && (
               <LoadingSpinner label="Updating status…" className="py-4" />

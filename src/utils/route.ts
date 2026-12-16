@@ -36,12 +36,12 @@ export function haversine(a: LatLng, b: LatLng): number {
 }
 
 export function formatDistance(m?: number | null): string {
-  if (m == null || !Number.isFinite(m)) return '–';
+  if (m == null || !Number.isFinite(m)) return 'Not known yet';
   return m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
 }
 
 export function formatDuration(s?: number | null): string {
-  if (s == null || !Number.isFinite(s) || s < 0) return '–';
+  if (s == null || !Number.isFinite(s) || s < 0) return 'Not known yet';
   const min = Math.max(1, Math.round(s / 60));
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h ${min % 60} min`;

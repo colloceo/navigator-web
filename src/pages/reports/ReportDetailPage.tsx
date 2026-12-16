@@ -44,6 +44,7 @@ export function ReportDetailPage() {
     reload,
   } = useResource(load, [load], { enabled: valid });
   const [editing, setEditing] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -243,12 +244,17 @@ export function ReportDetailPage() {
       <Sheet
         open={editing}
         title={kind === "issue" ? "Edit issue" : "Edit fuel report"}
-        onClose={() => setEditing(false)}
+        onClose={() => {
+          setEditing(false);
+          setFormDirty(false);
+        }}
+        confirmClose={formDirty ? 'Discard your changes?' : undefined}
       >
         {report &&
           editing &&
           ((kind as ReportKind) === "issue" ? (
             <IssueForm
+              onDirtyChange={setFormDirty}
               initial={report}
               onSaved={(_id, warn) => {
                 setEditing(false);
@@ -260,6 +266,7 @@ export function ReportDetailPage() {
             />
           ) : (
             <FuelForm
+              onDirtyChange={setFormDirty}
               initial={report}
               onSaved={(_id, warn) => {
                 setEditing(false);

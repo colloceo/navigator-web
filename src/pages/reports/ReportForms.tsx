@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { FieldError } from '../../components/ui/WarnNote';
@@ -113,7 +113,7 @@ function errorClass(error?: string) {
   return error ? ' border-bad focus:ring-bad/50' : '';
 }
 
-export function IssueForm({ initial, onSaved }: { initial?: Issue; onSaved: (id: string, warning?: string) => void }) {
+export function IssueForm({ initial, onSaved, onDirtyChange }: { initial?: Issue; onSaved: (id: string, warning?: string) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { driver } = useAuth();
   const save = useSave('issue');
   const initialType = ISSUE_TYPES.find((t) => underscore(t.value) === initial?.type)?.value ?? ISSUE_TYPES[0].value;
@@ -128,6 +128,8 @@ export function IssueForm({ initial, onSaved }: { initial?: Issue; onSaved: (id:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const dirty = photos.length > 0 || report !== (initial?.report ?? "") || category !== (initial?.category ?? "");
+  useEffect(() => onDirtyChange?.(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const categoryRef = useRef<HTMLSelectElement>(null);
   const reportRef = useRef<HTMLTextAreaElement>(null);
 
@@ -251,7 +253,7 @@ export function IssueForm({ initial, onSaved }: { initial?: Issue; onSaved: (id:
 
 const CURRENCIES = ['KES', 'UGX', 'TZS', 'USD'];
 
-export function FuelForm({ initial, onSaved }: { initial?: FuelReport; onSaved: (id: string, warning?: string) => void }) {
+export function FuelForm({ initial, onSaved, onDirtyChange }: { initial?: FuelReport; onSaved: (id: string, warning?: string) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { driver } = useAuth();
   const save = useSave('fuel');
   const [odometer, setOdometer] = useState(initial?.odometer != null ? String(initial.odometer) : '');
@@ -264,6 +266,12 @@ export function FuelForm({ initial, onSaved }: { initial?: FuelReport; onSaved: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const dirty =
+    photos.length > 0 ||
+    odometer !== (initial?.odometer != null ? String(initial.odometer) : "") ||
+    volume !== (initial?.volume != null ? String(initial.volume) : "") ||
+    amount !== (initial?.amount != null && initial.amount !== "" ? String(Number(initial.amount) / 100) : "");
+  useEffect(() => onDirtyChange?.(dirty), [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   const odometerRef = useRef<HTMLInputElement>(null);
   const volumeRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);

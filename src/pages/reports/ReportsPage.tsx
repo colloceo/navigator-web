@@ -27,6 +27,7 @@ export function ReportsPage() {
   const setTab = (t: Tab) => setParams(t === 'fuel' ? { tab: 'fuel' } : {}, { replace: true });
   const [warning, setWarning] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [formDirty, setFormDirty] = useState(false);
   const toast = useToast();
   const driverId = driver?.id ?? '';
 
@@ -123,9 +124,18 @@ export function ReportsPage() {
         )}
       </div>
 
-      <Sheet open={creating} title={tab === 'issues' ? 'Report an issue' : 'Add a fuel report'} onClose={() => setCreating(false)}>
+      <Sheet
+        open={creating}
+        title={tab === 'issues' ? 'Report an issue' : 'Add a fuel report'}
+        onClose={() => {
+          setCreating(false);
+          setFormDirty(false);
+        }}
+        confirmClose={formDirty ? 'Discard this report?' : undefined}
+      >
         {tab === 'issues' ? (
           <IssueForm
+            onDirtyChange={setFormDirty}
             onSaved={(_id, warn) => {
               setCreating(false);
               toast.show('Report sent. Dispatch can see it now.');
@@ -135,6 +145,7 @@ export function ReportsPage() {
           />
         ) : (
           <FuelForm
+            onDirtyChange={setFormDirty}
             onSaved={(_id, warn) => {
               setCreating(false);
               toast.show('Fuel report saved.');
