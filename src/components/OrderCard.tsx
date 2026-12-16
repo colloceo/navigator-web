@@ -1,44 +1,75 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, Clock, Phone } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp, Clock, Phone } from 'lucide-react';
 import type { Order } from '../types';
 import { dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
 import { orderPill } from '../utils/orderGroups';
 import { Badge } from './ui/Badge';
 
 export function StopsRail({ order, compact = false, current = -1, callable = false }: { order: Order; compact?: boolean; current?: number; callable?: boolean }) {
+  const [showCompleted, setShowCompleted] = useState(false);
   const stops = orderStops(order);
   if (!stops.length) return <p className="text-sm text-muted">No stops on this order.</p>;
-  const shown = compact && stops.length > 3 ? [stops[0], stops[stops.length - 1]] : stops;
+  const canCollapseCompleted = !compact && current > 1;
+  const hiddenCompleted = canCollapseCompleted && !showCompleted ? current : 0;
+  const shown = compact && stops.length > 3
+    ? [stops[0], stops[stops.length - 1]]
+    : hiddenCompleted > 0
+      ? stops.slice(hiddenCompleted)
+      : stops;
   const hidden = stops.length - shown.length;
   return (
-    <ol className="relative space-y-3">
-      {shown.map((stop, i) => {
-        const first = i === 0;
-        const last = i === shown.length - 1;
-        return (
-          <li key={stop.id ?? i} className="relative flex gap-3">
-            {!last && <span className="absolute left-[7px] top-5 h-[calc(100%-4px)] w-px bg-line" aria-hidden="true" />}
-            <span
-              className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${first ? 'border-accent bg-sheet' : last ? 'border-ok bg-ok' : 'border-ink2 bg-sheet'}`}
-              aria-hidden="true"
-            />
-            <div className="min-w-0 flex-1">
-              <p className={`truncate text-sm font-semibold ${current >= 0 && i < current ? 'text-muted line-through' : 'text-ink'}`}>
-                {placeTitle(stop)}
-                {current === i && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent no-underline">Now</span>}
-              </p>
-              {placeLine(stop) && <p className="truncate text-xs text-ink2">{placeLine(stop)}</p>}
-              {compact && first && hidden > 0 && <p className="mt-1 text-xs text-muted">+{hidden} more stops</p>}
-            </div>
-            {callable && stop.phone && (
-              <a href={`tel:${stop.phone}`} aria-label={`Call ${placeTitle(stop)}`} className="shrink-0 rounded-lg border border-line p-2 text-ink2 hover:text-ink">
-                <Phone className="h-4 w-4" />
-              </a>
-            )}
-          </li>
-        );
-      })}
-    </ol>
+    <div className="space-y-2.5">
+      {canCollapseCompleted && (
+        <button
+          type="button"
+          onClick={() => setShowCompleted((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-accent hover:underline"
+        >
+          {showCompleted ? (
+            <>
+              <ChevronUp className="h-3.5 w-3.5" />
+              Hide {current} completed stops
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3.5 w-3.5" />
+              Show {current} completed stops
+            </>
+          )}
+        </button>
+      )}
+      <ol className="relative space-y-3">
+        {shown.map((stop, idx) => {
+          const i = hiddenCompleted + idx;
+          const first = i === 0;
+          const last = i === stops.length - 1;
+          const isLastShown = idx === shown.length - 1;
+          return (
+            <li key={stop.id ?? i} className="relative flex gap-3">
+              {!isLastShown && <span className="absolute left-[7px] top-5 h-[calc(100%-4px)] w-px bg-line" aria-hidden="true" />}
+              <span
+                className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${first ? 'border-accent bg-sheet' : last ? 'border-ok bg-ok' : 'border-ink2 bg-sheet'}`}
+                aria-hidden="true"
+              />
+              <div className="min-w-0 flex-1">
+                <p className={`truncate text-sm font-semibold ${current >= 0 && i < current ? 'text-muted line-through' : 'text-ink'}`}>
+                  {placeTitle(stop)}
+                  {current === i && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold uppercase text-accent no-underline">Now</span>}
+                </p>
+                {placeLine(stop) && <p className="truncate text-xs text-ink2">{placeLine(stop)}</p>}
+                {compact && idx === 0 && hidden > 0 && <p className="mt-1 text-xs text-muted">+{hidden} more stops</p>}
+              </div>
+              {callable && stop.phone && (
+                <a href={`tel:${stop.phone}`} aria-label={`Call ${placeTitle(stop)}`} className="shrink-0 rounded-lg border border-line p-2 text-ink2 hover:text-ink">
+                  <Phone className="h-4 w-4" />
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

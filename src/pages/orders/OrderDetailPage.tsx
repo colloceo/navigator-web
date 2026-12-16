@@ -947,9 +947,7 @@ function BackButton() {
   return (
     <button
       type="button"
-      onClick={() =>
-        window.history.length > 1 ? navigate(-1) : navigate("/orders")
-      }
+      onClick={() => navigate("/orders")}
       aria-label="Back"
       className="rounded-lg p-2 text-ink2 hover:text-ink"
     >

@@ -27,7 +27,7 @@ export function OrderSectionPage() {
   return (
     <div className="lg:p-8">
       <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static lg:rounded-t-2xl lg:border lg:px-3">
-        <button type="button" onClick={() => navigate(`/orders/${id}`)} aria-label="Back to order" className="rounded-lg p-2 text-ink2 hover:text-ink">
+        <button type="button" onClick={() => navigate(`/orders/${id}`, { replace: true })} aria-label="Back to order" className="rounded-lg p-2 text-ink2 hover:text-ink">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <div className="min-w-0">

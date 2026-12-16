@@ -31,6 +31,7 @@ const TABS = [
   { to: '/school/messages', label: 'Messages', icon: MessageSquareText },
   { to: '/school/report', label: 'Report', icon: TriangleAlert },
   { to: '/school/alerts', label: 'Alerts', icon: Bell },
+  { to: '/school/account', label: 'Account', icon: UserRound },
 ];
 
 function pickActive(trips: TdTrip[] | null) {
