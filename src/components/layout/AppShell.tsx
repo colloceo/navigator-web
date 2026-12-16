@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { DriverWorkProvider, useDriverWork } from '../../contexts/DriverWorkContext';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
+import { ToastProvider } from '../ui/Toast';
 import { InstallBanner } from './InstallBanner';
 import { OnlineToggle } from '../OnlineToggle';
 
@@ -18,7 +19,9 @@ const TABS = [
 export function AppShell() {
   return (
     <DriverWorkProvider>
-      <Shell />
+      <ToastProvider>
+        <Shell />
+      </ToastProvider>
     </DriverWorkProvider>
   );
 }

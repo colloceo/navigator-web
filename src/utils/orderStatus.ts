@@ -1,5 +1,5 @@
 import type { Order } from '../types';
-import { titleize } from './format';
+import { statusLabel as plainStatus } from './statusLabels';
 
 export const FINISHED = ['completed', 'canceled', 'cancelled', 'order_canceled', 'failed', 'expired'];
 
@@ -37,6 +37,5 @@ export function statusTone(status?: string | null): Tone {
 
 export function statusLabel(status?: string | null): string {
   if (!status) return 'Unknown';
-  if (status === 'created') return 'Not dispatched';
-  return titleize(status);
+  return plainStatus(status);
 }

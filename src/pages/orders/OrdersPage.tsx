@@ -8,6 +8,8 @@ import { OnlineToggle } from '../../components/OnlineToggle';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { useToast } from '../../components/ui/Toast';
+import { orderStops, placeTitle } from '../../utils/format';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 import { useDriverWork } from '../../contexts/DriverWorkContext';
 import { useOfferActions } from '../../hooks/useOrderActions';
@@ -145,14 +147,34 @@ function RespondButtons({ order, onDone }: { order: Order; onDone: (id: string) 
   const navigate = useNavigate();
   const { accept, decline, busy, error } = useOfferActions(order);
   const expired = useOfferExpired(order);
+  const toast = useToast();
+  const pickup = orderStops(order)[0];
   return (
     <div>
       <OfferExpiry order={order} className="mb-2" />
       <div className="grid grid-cols-2 gap-2">
-        <button type="button" className="btn-quiet" disabled={!!busy} onClick={async () => (await decline()) && onDone(order.id)}>
+        <button
+          type="button"
+          className="btn-quiet"
+          disabled={!!busy}
+          onClick={async () => {
+            if (!(await decline())) return;
+            toast.show('Offer declined.');
+            onDone(order.id);
+          }}
+        >
           {busy === 'decline' ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />} Decline
         </button>
-        <button type="button" className="btn-primary" disabled={!!busy || expired} onClick={async () => (await accept()) && navigate(`/orders/${order.id}`)}>
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={!!busy || expired}
+          onClick={async () => {
+            if (!(await accept())) return;
+            toast.show(pickup ? `Accepted. Head to pickup: ${placeTitle(pickup)}` : 'Accepted.');
+            navigate(`/orders/${order.id}`);
+          }}
+        >
           {busy === 'accept' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} Accept
         </button>
       </div>

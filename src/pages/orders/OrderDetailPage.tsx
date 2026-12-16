@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
+  Camera,
+  CheckCircle2,
   ChevronRight,
   Clock,
   FileText,
@@ -27,6 +29,8 @@ import { Badge } from "../../components/ui/Badge";
 import { ErrorNote } from "../../components/ui/ErrorNote";
 import { LoadingSpinner } from "../../components/ui/LoadingSpinner";
 import { Sheet } from "../../components/ui/Sheet";
+import { useToast } from "../../components/ui/Toast";
+import { activityDone, activityLabel, type StopKind } from "../../utils/statusLabels";
 import { useApi, useAuth } from "../../contexts/AuthContext";
 import { useFastLocation } from "../../contexts/LocationContext";
 import { useChannel } from "../../contexts/RealtimeContext";
@@ -110,11 +114,20 @@ export function OrderDetailPage() {
   const [mobileTab, setMobileTab] = useState<"stops" | "details" | "more">("stops");
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useToast();
   const close = () => setStep({ kind: "closed" });
 
   const stops = useMemo(() => (order ? orderStops(order) : []), [order]);
   const destination = stops[route.currentStop] ?? null;
+  // Lets "Arrived" say where: the first stop is the pickup, the last the drop off.
+  const stopKind: StopKind =
+    stops.length < 2
+      ? null
+      : route.currentStop <= 0
+        ? "pickup"
+        : route.currentStop >= stops.length - 1
+          ? "dropoff"
+          : "stop";
 
   const run = async <T,>(
     label: string,
@@ -149,8 +162,36 @@ export function OrderDetailPage() {
     return list.filter((a: Activity) => a && typeof a.code === "string");
   };
 
+  // The next steps, fetched ahead of the tap so the button can name the step. Null when unknown
+  // (not started, waiting for a response, or the request failed): the button then asks as before.
+  const [ahead, setAhead] = useState<Activity[] | null>(null);
+  const aheadStopId = stops[route.currentStop]?.id;
+  const aheadActive = !!order && isInProgress(order) && !isFinishedOrder(order) && !needsResponse(order);
+  useEffect(() => {
+    if (!order || !aheadActive) {
+      setAhead(null);
+      return;
+    }
+    let alive = true;
+    nextActivities(order)
+      .then((list) => alive && setAhead(list))
+      .catch(() => alive && setAhead(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id, order?.status, (order as { updated_at?: string } | null)?.updated_at, aheadStopId, aheadActive]);
+
+  /** The one step the driver can take next, when there is no real choice to make. */
+  const onlyStep = useMemo(() => {
+    if (!ahead || ahead.some((a) => a.code === "dispatched")) return null;
+    const steps = ahead.filter((a) => !STORE_ONLY.includes(a.code));
+    return steps.length === 1 ? steps[0] : null;
+  }, [ahead]);
+
   const sendActivity = async (activity: Activity, proofId?: string) => {
     const before = destination;
+    const doneKind = stopKind;
     const updated = await run(activity.code, () =>
       api<Order>(`orders/${id}/update-activity`, {
         method: "POST",
@@ -166,6 +207,15 @@ export function OrderDetailPage() {
           Math.min(stopIndexOf(updated), orderStops(updated).length - 1)
         ]
       : null;
+    const finishedNow = updated?.status === "completed" || activity.code === "completed";
+    const done = `${activityDone(activity, doneKind)}${proofId ? ", proof saved" : ""}`;
+    toast.show(
+      finishedNow
+        ? `${done}. Nice work.`
+        : after && (!before || before.id !== after.id)
+          ? `${done}. Next: ${placeTitle(after)}`
+          : `${done}.`,
+    );
     if (
       activity.complete &&
       updated?.status !== "completed" &&
@@ -176,9 +226,6 @@ export function OrderDetailPage() {
       setStep({ kind: "destination-changed", from: before, to: after });
     } else {
       close();
-      setNotice(
-        `Status updated: ${activity._resolved_status ?? activity.status ?? activity.code}`,
-      );
     }
   };
 
@@ -210,7 +257,8 @@ export function OrderDetailPage() {
           }),
         );
       }
-      setNotice("Order started.");
+      const first = orderStops(started?.id ? started : (order as Order))[0];
+      toast.show(first ? `Order started. Head to pickup: ${placeTitle(first)}` : "Order started.");
     } catch (err) {
       const message = (err as Error).message ?? "";
       if (message.startsWith("Order has not been dispatched"))
@@ -233,8 +281,9 @@ export function OrderDetailPage() {
       ? list.filter((a) => !STORE_ONLY.includes(a.code))
       : list;
     if (!steps.length) {
-      setNotice(
+      toast.show(
         "No status updates right now. Contact dispatch if something's wrong.",
+        { tone: "info" },
       );
       return;
     }
@@ -265,7 +314,7 @@ export function OrderDetailPage() {
     if (updated !== undefined) {
       applyOrder(updated);
       close();
-      setNotice(`Now heading to ${placeTitle(stop)}.`);
+      toast.show(`Now heading to ${placeTitle(stop)}.`);
     }
   };
 
@@ -375,21 +424,6 @@ export function OrderDetailPage() {
 
       <div className="flex-1 px-4 pb-32 lg:absolute lg:right-4 lg:top-4 lg:flex lg:max-h-[calc(100dvh-11rem)] lg:w-[400px] lg:flex-col lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-line lg:bg-sheet lg:p-0 lg:shadow-2xl lg:[&_.section-card]:rounded-none lg:[&_.section-card]:border-x-0 lg:[&_.section-card]:border-t-0 lg:[&_.section-card]:bg-transparent">
         {header("hidden lg:flex lg:rounded-t-2xl lg:px-3 lg:pt-3")}
-        {notice && (
-          <div
-            role="status"
-            className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok lg:mx-4"
-          >
-            {notice}
-            <button
-              type="button"
-              className="text-xs font-semibold"
-              onClick={() => setNotice(null)}
-            >
-              OK
-            </button>
-          </div>
-        )}
         {(actionError || offer.error) && step.kind === "closed" && (
           <div className="mt-3 lg:mx-4">
             <ErrorNote message={(actionError ?? offer.error)!} />
@@ -660,10 +694,11 @@ export function OrderDetailPage() {
                   type="button"
                   className="btn-quiet py-3"
                   disabled={!!offer.busy}
-                  onClick={async () =>
-                    (await offer.decline()) &&
-                    navigate("/orders", { replace: true })
-                  }
+                  onClick={async () => {
+                    if (!(await offer.decline())) return;
+                    toast.show("Offer declined.");
+                    navigate("/orders", { replace: true });
+                  }}
                 >
                   {offer.busy === "decline" && (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -678,7 +713,7 @@ export function OrderDetailPage() {
                     const res = await offer.accept();
                     if (res) {
                       applyOrder(typeof res === "object" ? res : null);
-                      setNotice("Order accepted.");
+                      toast.show(stops[0] ? `Accepted. Head to pickup: ${placeTitle(stops[0])}` : "Accepted.");
                     }
                   }}
                 >
@@ -708,10 +743,18 @@ export function OrderDetailPage() {
                 type="button"
                 className="btn-primary w-full py-3.5 text-[15px]"
                 disabled={!!busy}
-                onClick={openStatusUpdate}
+                onClick={onlyStep ? () => chooseActivity(onlyStep) : openStatusUpdate}
               >
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : null}{" "}
-                Update status
+                {busy ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : onlyStep?.require_pod ? (
+                  <Camera className="h-5 w-5" />
+                ) : onlyStep ? (
+                  <CheckCircle2 className="h-5 w-5" />
+                ) : null}{" "}
+                {onlyStep
+                  ? `${activityLabel(onlyStep, stopKind)}${onlyStep.require_pod ? ", add proof" : ""}`
+                  : "Update status"}
               </button>
             )}
           </div>
@@ -735,7 +778,7 @@ export function OrderDetailPage() {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold text-ink">
-                      {a._resolved_status ?? a.status ?? a.code}
+                      {activityLabel(a, stopKind)}
                     </p>
                     {(a._resolved_details ?? a.details) && (
                       <p className="mt-0.5 text-sm text-ink2">

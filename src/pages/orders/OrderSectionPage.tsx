@@ -10,6 +10,7 @@ import { useResource } from '../../hooks/useResource';
 import { asList } from '../../services/api';
 import type { Comment, Order, Proof } from '../../types';
 import { dayLabel, orderNumber, relative, titleize } from '../../utils/format';
+import { statusLabel } from '../../utils/statusLabels';
 
 const SECTIONS = { timeline: 'Timeline', documents: 'Documents & proof of delivery', comments: 'Comments' } as const;
 type Section = keyof typeof SECTIONS;
@@ -59,7 +60,7 @@ function Timeline({ order }: { order: Order }) {
     { label: 'Scheduled for', at: order.scheduled_at },
     { label: 'Dispatched', at: order.dispatched_at },
     { label: 'Started', at: order.started_at },
-    { label: `Now: ${titleize(order.status)}`, at: order.updated_at },
+    { label: `Now: ${statusLabel(order.status)}`, at: order.updated_at },
   ].filter((e) => e.at);
   return (
     <ol className="relative ml-2 border-l-2 border-line">

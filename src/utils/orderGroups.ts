@@ -1,6 +1,6 @@
 import type { Order } from '../types';
 import type { Tone } from './orderStatus';
-import { titleize } from './format';
+import { statusLabel } from './statusLabels';
 
 // Same classification as the phone app (utils/order-groups.ts).
 
@@ -44,7 +44,7 @@ export function orderPill(order: Order): { label: string; tone: Tone } {
   if (variant === 'adhoc') return { label: 'New offer', tone: 'warn' };
   const status = order.status ?? '';
   if (status === 'created' && order.driver_assignment_status === 'accepted') return { label: 'Awaiting dispatch', tone: 'warn' };
-  const label = titleize(status);
+  const label = statusLabel(status);
   if (status === 'completed') return { label, tone: 'ok' };
   if (['canceled', 'order_canceled', 'failed', 'expired'].includes(status)) return { label, tone: 'bad' };
   if (['created', 'pending'].includes(status)) return { label, tone: 'warn' };
