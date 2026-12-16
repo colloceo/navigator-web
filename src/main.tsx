@@ -14,14 +14,25 @@ window.addEventListener('beforeinstallprompt', (event) => {
 });
 
 // autoUpdate: once a newer build's service worker takes over, the page reloads into it.
-// Checks run on open and when the driver comes back to the app, never mid-task on a timer.
+// Look for one when the app opens, whenever it comes back to the foreground, and every
+// 30 minutes while open; never with text typed into a field or a sheet or dialog open.
+const UPDATE_CHECK_MS = 30 * 60 * 1000;
+const midTask = () => {
+  const el = document.activeElement as HTMLInputElement | null;
+  const typing = !!el && ((/^(INPUT|TEXTAREA)$/.test(el.tagName) && !!el.value) || el.isContentEditable);
+  return typing || !!document.querySelector('[role="dialog"]');
+};
 registerSW({
   immediate: true,
   onRegisteredSW(_url, registration) {
     if (!registration) return;
+    const check = () => {
+      if (navigator.onLine && !midTask()) void registration.update();
+    };
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') void registration.update();
+      if (document.visibilityState === 'visible') check();
     });
+    setInterval(check, UPDATE_CHECK_MS);
   },
 });
 
