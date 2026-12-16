@@ -116,3 +116,11 @@ export function currentStopIndex(order: Order): number {
   const started = !!order.started || !['created', 'dispatched', 'pending'].includes(order.status);
   return started ? stops.length - 1 : 0;
 }
+
+/** "Good morning, Collins": time-of-day greeting with the first name, as shown on the dashboard. */
+export function greeting(name?: string | null, now: Date = new Date()): string {
+  const hour = now.getHours();
+  const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const first = (name ?? '').trim().split(/\s+/)[0];
+  return first ? `${part}, ${first}` : part;
+}

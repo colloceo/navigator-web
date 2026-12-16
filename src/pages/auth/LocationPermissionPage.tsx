@@ -37,7 +37,7 @@ export function LocationPermissionPage() {
             {denied ? 'Try again' : 'Allow location'}
           </button>
         )}
-        <a href={config('PRIVACY_URL', 'https://www.fleetbase.io/privacy-policy')} target="_blank" rel="noreferrer" className="mt-4 text-center text-xs font-semibold text-accent">
+        <a href={config('PRIVACY_URL', 'https://silica.ke/privacy')} target="_blank" rel="noreferrer" className="mt-4 text-center text-xs font-semibold text-accent">
           Privacy policy
         </a>
         <button type="button" onClick={signOut} className="mt-6 text-center text-xs text-muted hover:text-ink">

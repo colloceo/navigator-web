@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowRight, ChevronRight, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
+import { ArrowRight, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { Avatar } from '../../components/ui/Avatar';
@@ -11,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useDriverLocation, useFastLocation } from '../../contexts/LocationContext';
 import { useDriverOrders } from '../../hooks/useDriverOrders';
 import { useOrderRoute } from '../../hooks/useOrderRoute';
-import { mapsDirectionsUrl, money, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
+import { greeting, mapsDirectionsUrl, money, orderNumber, orderStops, placeLine, placeTitle } from '../../utils/format';
 import type { Order } from '../../types';
 import { isCurrentWork, isFinishedOrder, needsResponse, orderPill } from '../../utils/orderGroups';
 import { formatDistance, formatDuration } from '../../utils/route';
@@ -40,15 +40,35 @@ export function DashboardPage() {
   const directions = mapsDirectionsUrl(destination);
   const speedKmh = position?.speed != null && position.speed >= 0 ? Math.round(position.speed * 3.6) : null;
 
+  // Phones: the panel under the map collapses to one line so the map can take the screen.
+  const [collapsed, setCollapsed] = useState(false);
+  const touchY = useRef<number | null>(null);
+  const swipe = {
+    onTouchStart: (e: React.TouchEvent) => {
+      touchY.current = e.touches[0].clientY;
+    },
+    onTouchEnd: (e: React.TouchEvent) => {
+      if (touchY.current == null) return;
+      const dy = e.changedTouches[0].clientY - touchY.current;
+      touchY.current = null;
+      if (dy > 30) setCollapsed(true);
+      else if (dy < -30) setCollapsed(false);
+    },
+  };
+  const summary = current && destination ? `Stop ${route.currentStop + 1} of ${stops.length} · ${placeTitle(destination)}` : 'No active job';
+
   return (
     <div className="relative flex h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom))] flex-col lg:h-[100dvh] lg:flex-row">
       {/* header floats over the map on phones */}
-      <header className="absolute inset-x-0 top-0 z-10 flex items-center gap-3 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
-        <Link to="/account" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-sheet/95 px-3 py-2 shadow-md backdrop-blur">
-          <Avatar name={driver?.name} src={driver?.photo_url ?? driver?.avatar_url} online={driver?.online} size="sm" />
-          <span className="truncate text-sm font-semibold text-ink">{driver?.name ?? 'Driver'}</span>
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-3 pt-[calc(0.75rem+env(safe-area-inset-top))] lg:hidden">
+        <Link
+          to="/account"
+          className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-line bg-sheet/95 py-1 pl-1 pr-3 shadow-md backdrop-blur"
+        >
+          <Avatar name={driver?.name} src={driver?.photo_url ?? driver?.avatar_url} online={driver?.online} size="xs" />
+          <span className="truncate text-xs font-semibold text-ink">{greeting(driver?.name)}</span>
         </Link>
-        <div className="w-36 shrink-0 rounded-xl shadow-md">
+        <div className="pointer-events-auto shrink-0 rounded-full bg-sheet/95 shadow-md backdrop-blur">
           <OnlineToggle compact />
         </div>
       </header>
@@ -62,7 +82,7 @@ export function DashboardPage() {
           fitKey={`${current?.id ?? 'none'}:${route.currentStop}`}
           heightClass="h-full"
           emptyNote={current ? "No map location for this order's stops yet." : undefined}
-        />
+          />
         {driver?.online && speedKmh != null && (
           <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-xl border border-line bg-sheet px-3 py-2 text-sm font-bold text-ink shadow-md lg:bottom-auto lg:top-4">
             <Gauge className="h-4 w-4 text-accent" /> {speedKmh} <span className="text-xs font-medium text-muted">km/h</span>
@@ -70,12 +90,28 @@ export function DashboardPage() {
         )}
       </div>
 
-      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet p-4 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:mt-0 lg:h-full lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:rounded-none lg:border-l lg:border-t-0 lg:p-0 lg:shadow-none xl:w-[440px]">
+      <aside className="z-10 -mt-4 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:mt-0 lg:pt-0 lg:h-full lg:w-[400px] lg:shrink-0 lg:overflow-y-auto lg:rounded-none lg:border-l lg:border-t-0 lg:p-0 lg:shadow-none xl:w-[440px]">
+        <button
+          type="button"
+          onClick={() => setCollapsed((c) => !c)}
+          {...swipe}
+          aria-expanded={!collapsed}
+          aria-label={collapsed ? 'Show job details' : 'Hide job details'}
+          className="flex w-full touch-none flex-col items-center pb-2 pt-1.5 lg:hidden"
+        >
+          <span className="h-1 w-10 rounded-full bg-muted/50" aria-hidden="true" />
+          {collapsed && (
+            <span className="mt-2.5 flex w-full items-center gap-2 text-left text-sm font-semibold text-ink">
+              <span className="min-w-0 flex-1 truncate">{summary}</span>
+              <ChevronUp className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            </span>
+          )}
+        </button>
         <div className="hidden border-b border-line p-5 lg:block">
           <p className="text-xs font-medium text-muted">{format(new Date(), 'EEEE, d MMMM')}</p>
           <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-ink">Dashboard</h1>
         </div>
-        <div className="lg:p-5">
+        <div className={collapsed ? 'hidden lg:block lg:p-5' : 'lg:p-5'}>
         {current && destination ? (
           <div>
             <div className="flex items-center justify-between gap-2">

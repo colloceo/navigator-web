@@ -20,7 +20,8 @@ export function useOrderRoute(order: Order | null | undefined) {
   const { position } = useDriverLocation();
   const [route, setRoute] = useState<Route | null>(null);
   const [tracker, setTracker] = useState<Tracker | null>(null);
-  const lastFetch = useRef<{ at: number; from: LatLng | null; key: string }>({ at: 0, from: null, key: '' });
+  const lastFetch = useRef<{ at: number; from: LatLng | null; key: string; failed: boolean }>({ at: 0, from: null, key: '', failed: false });
+  const inFlight = useRef<AbortController | null>(null);
 
   const stops = useMemo(() => (order ? (orderStops(order).map(placeLatLng).filter(Boolean) as LatLng[]) : []), [order]);
   const currentStop = order ? Math.min(currentStopIndex(order), Math.max(stops.length - 1, 0)) : 0;
@@ -45,24 +46,40 @@ export function useOrderRoute(order: Order | null | undefined) {
     };
   }, [api, orderId, status]);
 
+  // Runs on every GPS fix: only a newer request (or unmount) may cancel the one in flight.
   useEffect(() => {
     if (!ahead.length) {
+      inFlight.current?.abort();
       setRoute(null);
       return;
     }
     const key = ahead.map((p) => `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`).join(';');
     const prev = lastFetch.current;
+    const since = Date.now() - prev.at;
     const moved = driver && prev.from ? haversine(driver, prev.from) : Infinity;
-    const due = prev.key !== key || (moved > REROUTE_AFTER_M && Date.now() - prev.at > MIN_REFETCH_MS) || (!prev.from && !!driver);
+    const due =
+      prev.key !== key ||
+      (moved > REROUTE_AFTER_M && since > MIN_REFETCH_MS) ||
+      (!prev.from && !!driver) ||
+      (prev.failed && since > MIN_REFETCH_MS);
     if (!due) return;
-    lastFetch.current = { at: Date.now(), from: driver, key };
+    const stopsChanged = prev.key !== key;
+    lastFetch.current = { at: Date.now(), from: driver, key, failed: false };
+    inFlight.current?.abort();
     const ctrl = new AbortController();
+    inFlight.current = ctrl;
     void fetchRoute(driver ? [driver, ...ahead] : ahead, ctrl.signal).then((r) => {
-      if (!ctrl.signal.aborted) setRoute(r);
+      if (ctrl.signal.aborted) return;
+      if (r) setRoute(r);
+      else {
+        lastFetch.current.failed = true;
+        if (stopsChanged) setRoute(null);
+      }
     });
-    return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ahead, driver?.lat, driver?.lng]);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   const remaining = route ? route.distance : null;
   const total = useMemo(() => {

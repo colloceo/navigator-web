@@ -136,8 +136,8 @@ export function AccountPage() {
 
           <section className="section-card divide-y divide-line">
             <h2 className="px-4 pb-2 pt-4 text-sm font-semibold text-ink">Support</h2>
-            <LinkRow href={config('TERMS_URL', 'https://www.fleetbase.io/terms')} label="Terms of service" />
-            <LinkRow href={config('PRIVACY_URL', 'https://www.fleetbase.io/privacy-policy')} label="Privacy policy" />
+            <LinkRow href={config('TERMS_URL', 'https://silica.ke/terms')} label="Terms of service" />
+            <LinkRow href={config('PRIVACY_URL', 'https://silica.ke/privacy')} label="Privacy policy" />
             <button type="button" onClick={clearCache} className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm text-ink hover:bg-card/60">
               <Trash2 className="h-4 w-4 text-muted" />
               <span className="flex-1">Clear cache</span>

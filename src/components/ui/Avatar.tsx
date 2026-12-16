@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { initials } from '../../utils/format';
 
 const SIZES = {
+  xs: { box: 'h-6 w-6 text-[10px]', dot: 'h-2 w-2' },
   sm: { box: 'h-8 w-8 text-[11px]', dot: 'h-2.5 w-2.5' },
   md: { box: 'h-10 w-10 text-sm', dot: 'h-3 w-3' },
   lg: { box: 'h-14 w-14 text-lg', dot: 'h-3.5 w-3.5' },

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { APIProvider, Map, Marker, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
+import { APIProvider, ControlPosition, Map, MapControl, Marker, useMap, useMapsLibrary } from '@vis.gl/react-google-maps';
 import { Maximize2 } from 'lucide-react';
 import { useAppearance } from '../../contexts/AppearanceContext';
 import { MAP_DARK_STYLE, MAP_LIGHT_STYLE } from '../../theme/mapStyle';
@@ -74,15 +74,19 @@ function DriverMarker({ position, isDark }: { position: LatLng; isDark: boolean 
 function FitButton({ points }: { points: LatLng[] }) {
   const map = useMap();
   if (!points.length) return null;
+  // Styled like Google's zoom buttons, which it sits above.
   return (
-    <button
-      type="button"
-      onClick={() => map && fit(map, points)}
-      aria-label="Show the whole route"
-      className="absolute right-3 top-3 z-10 rounded-lg border border-line bg-sheet p-2.5 text-ink shadow-md"
-    >
-      <Maximize2 className="h-4 w-4" />
-    </button>
+    <MapControl position={ControlPosition.RIGHT_BOTTOM}>
+      <button
+        type="button"
+        onClick={() => map && fit(map, points)}
+        aria-label="Show the whole route"
+        title="Show the whole route"
+        className="mx-2.5 mb-2 flex h-10 w-10 items-center justify-center rounded-sm bg-white text-[#666] shadow-[0_1px_4px_-1px_rgba(0,0,0,0.3)] hover:text-[#333]"
+      >
+        <Maximize2 className="h-4 w-4" />
+      </button>
+    </MapControl>
   );
 }
 

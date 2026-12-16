@@ -32,16 +32,22 @@ export function OnlineToggle({ compact = false }: { compact?: boolean }) {
         aria-checked={online}
         onClick={toggle}
         disabled={busy}
-        className={`flex w-full items-center justify-between gap-3 rounded-lg border px-3 ${compact ? 'py-2' : 'py-2.5'} text-sm font-semibold transition-colors ${
+        className={`flex items-center justify-between font-semibold transition-colors ${
+          compact ? 'gap-2 rounded-full border py-1.5 pl-3 pr-1.5 text-xs' : 'w-full gap-3 rounded-lg border px-3 py-2.5 text-sm'
+        } ${
           online ? 'border-ok/40 bg-ok/10 text-ok' : 'border-line bg-card text-ink2'
         }`}
       >
         <span className="flex items-center gap-2">
-          <span className={`h-2 w-2 rounded-full ${online ? 'bg-ok' : 'bg-muted'}`} />
+          <span className={`${compact ? 'h-1.5 w-1.5' : 'h-2 w-2'} rounded-full ${online ? 'bg-ok' : 'bg-muted'}`} />
           {online ? 'Online' : 'Offline'}
         </span>
         {busy ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className={`${compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} animate-spin`} />
+        ) : compact ? (
+          <span className={`relative h-4 w-7 rounded-full transition-colors ${online ? 'bg-ok' : 'bg-muted/40'}`}>
+            <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-white shadow transition-all ${online ? 'left-[14px]' : 'left-0.5'}`} />
+          </span>
         ) : (
           <span className={`relative h-5 w-9 rounded-full transition-colors ${online ? 'bg-ok' : 'bg-muted/40'}`}>
             <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${online ? 'left-[18px]' : 'left-0.5'}`} />
