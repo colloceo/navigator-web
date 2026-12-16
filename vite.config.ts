@@ -60,8 +60,8 @@ export default defineConfig(({ mode }) => {
           name: 'Silica Drive',
           short_name: 'Silica Drive',
           description: 'Your deliveries, route and proof of delivery, for Silica drivers.',
-          theme_color: '#080B12',
-          background_color: '#080B12',
+          theme_color: '#E9EDF4',
+          background_color: '#E9EDF4',
           display: 'standalone',
           start_url: '/',
           icons: [

@@ -19,8 +19,9 @@ function resolveIsDark(mode: ThemeMode): boolean {
 }
 
 export const AppearanceProvider = ({ children }: { children: React.ReactNode }) => {
-  const [mode, setModeState] = useState<ThemeMode>(() => (storage.getString('appearance') as ThemeMode) || 'dark');
-  const [isDark, setIsDark] = useState<boolean>(() => resolveIsDark((storage.getString('appearance') as ThemeMode) || 'dark'));
+  // No saved choice: follow the device (light when it has no preference). index.html applies the same rule before load.
+  const [mode, setModeState] = useState<ThemeMode>(() => (storage.getString('appearance') as ThemeMode) || 'system');
+  const [isDark, setIsDark] = useState<boolean>(() => resolveIsDark((storage.getString('appearance') as ThemeMode) || 'system'));
 
   const applyTheme = useCallback((nextMode: ThemeMode) => {
     const dark = resolveIsDark(nextMode);

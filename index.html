@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#080B12" />
+    <meta name="theme-color" content="#E9EDF4" />
+    <script>
+      // Pick the theme before first paint: the saved choice, else the device setting, else light.
+      (function () {
+        var mode = null;
+        try { mode = localStorage.getItem('silica_drive_appearance'); } catch (e) {}
+        var dark = mode === 'dark' || ((!mode || mode === 'system') && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#080B12' : '#E9EDF4');
+      })();
+    </script>
     <meta name="description" content="Your deliveries, route and proof of delivery, for Silica drivers." />
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
