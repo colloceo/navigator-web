@@ -20,6 +20,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { EntityDetails } from "../../components/EntityDetails";
+import { JobDoneSheet } from "../../components/JobDoneSheet";
 import { OfferExpiry, useOfferExpired } from "../../components/OfferExpiry";
 import { OrderMap } from "../../components/maps/OrderMap";
 import { StopsRail } from "../../components/OrderCard";
@@ -115,6 +116,7 @@ export function OrderDetailPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const toast = useToast();
+  const [jobDone, setJobDone] = useState<{ order: Order; earnedBefore: unknown } | null>(null);
   const close = () => setStep({ kind: "closed" });
 
   const stops = useMemo(() => (order ? orderStops(order) : []), [order]);
@@ -192,6 +194,7 @@ export function OrderDetailPage() {
   const sendActivity = async (activity: Activity, proofId?: string) => {
     const before = destination;
     const doneKind = stopKind;
+    const earnedBefore = driver?.today_earnings;
     const updated = await run(activity.code, () =>
       api<Order>(`orders/${id}/update-activity`, {
         method: "POST",
@@ -201,6 +204,11 @@ export function OrderDetailPage() {
     if (updated === undefined) return;
     applyOrder(updated);
     reloadDriver().catch(() => undefined);
+    if (updated?.status === "completed") {
+      close();
+      setJobDone({ order: updated, earnedBefore });
+      return;
+    }
     // A completing step can move the driver on to the next stop: say so, as the app does.
     const after = updated?.id
       ? orderStops(updated)[
@@ -940,6 +948,7 @@ export function OrderDetailPage() {
           </div>
         )}
       </Sheet>
+      <JobDoneSheet order={jobDone?.order ?? null} earnedBefore={jobDone?.earnedBefore} onClose={() => setJobDone(null)} />
     </div>
   );
 }
