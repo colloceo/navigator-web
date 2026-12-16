@@ -25,15 +25,24 @@ function label(seconds: number) {
   return `Expires in ${m}:${s}`;
 }
 
-/** How long the driver has to answer an offer. Shows nothing when the server gives no deadline. */
+/**
+ * How long the driver has to answer an offer. Shows nothing when the server gives no deadline.
+ * The ticking number is not read out; screen readers hear once when under a minute is left and once
+ * when the offer expires.
+ */
 export function OfferExpiry({ order, className = '' }: { order: Order; className?: string }) {
   const seconds = useSecondsLeft(offerExpiry(order));
   if (seconds == null) return null;
-  const tone = seconds <= 0 ? 'text-bad' : seconds < 60 ? 'text-bad' : 'text-warn';
+  const tone = seconds < 60 ? 'text-bad' : 'text-warn';
+  const announce = seconds <= 0 ? 'This offer has expired.' : seconds < 60 ? 'Less than a minute left to answer this offer.' : '';
   return (
-    <p className={`flex items-center gap-1.5 text-xs font-semibold tabular-nums ${tone} ${className}`} role="timer" aria-live="off">
+    <p className={`flex items-center gap-1.5 text-xs font-semibold tabular-nums ${tone} ${className}`}>
       <Timer className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      {label(seconds)}
+      <span aria-hidden="true">{label(seconds)}</span>
+      <span className="sr-only">{seconds > 0 ? `Offer ${label(seconds).toLowerCase()}` : 'Offer expired'}</span>
+      <span className="sr-only" aria-live="polite">
+        {announce}
+      </span>
     </p>
   );
 }

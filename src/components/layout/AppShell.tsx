@@ -1,7 +1,8 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
+import { ClipboardList, CloudOff, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 import { DriverWorkProvider, useDriverWork } from '../../contexts/DriverWorkContext';
+import { useOnline } from '../../hooks/useOnline';
 import { useQueueSync } from '../../services/statusQueue';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
@@ -10,7 +11,7 @@ import { InstallBanner } from './InstallBanner';
 import { OnlineToggle } from '../OnlineToggle';
 
 const TABS = [
-  { to: '/dashboard', label: 'Dash', icon: LayoutDashboard },
+  { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { to: '/orders', label: 'Orders', icon: Package },
   { to: '/reports', label: 'Reports', icon: ClipboardList },
   { to: '/chat', label: 'Chat', icon: MessagesSquare },
@@ -42,10 +43,31 @@ function countLabel(to: string, count: number) {
 function CountBadge({ to, count, className = '' }: { to: string; count: number; className?: string }) {
   if (count <= 0) return null;
   return (
-    <span className={`min-w-[18px] rounded-full bg-bad px-1.5 text-center text-[11px] font-bold leading-[18px] text-white ${className}`}>
+    <span className={`min-w-[20px] rounded-full bg-bad px-1.5 text-center text-xs font-bold leading-5 text-white dark:text-[#1a0007] ${className}`}>
       <span aria-hidden="true">{count > 9 ? '9+' : count}</span>
       <span className="sr-only">{countLabel(to, count)}</span>
     </span>
+  );
+}
+
+/**
+ * Says the phone has no signal, on every tab screen. Order and chat screens hide the tab bar and
+ * show their own note, and the phone dashboard says it inside its drawer, so on phones it only shows
+ * over the tab bar of the other tabs; desktop shows it everywhere.
+ */
+function NoSignalBar({ withTabBar }: { withTabBar: boolean }) {
+  const online = useOnline();
+  if (online) return null;
+  return (
+    <div
+      role="status"
+      className={`fixed inset-x-0 z-20 justify-center px-3 lg:bottom-4 lg:left-64 lg:flex ${withTabBar ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] flex' : 'hidden'}`}
+    >
+      <p className="flex w-full max-w-md items-center gap-2 rounded-lg border border-warn/40 bg-sheet px-3 py-2 text-sm font-semibold text-warn shadow-md">
+        <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+        No signal. Updates are saved and sent when it returns.
+      </p>
+    </div>
   );
 }
 
@@ -62,6 +84,7 @@ function Shell() {
   const { driver } = useAuth();
   const counts = useTabCounts();
   const location = useLocation();
+  const online = useOnline();
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
   // The dashboard map is already sized to the screen; extra desktop padding made it scroll.
@@ -87,8 +110,8 @@ function Shell() {
                 `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${isActive ? 'bg-accent/15 text-accent' : 'text-ink2 hover:bg-card hover:text-ink'}`
               }
             >
-              <Icon className="h-[18px] w-[18px]" />
-              <span className="flex-1">{label === 'Dash' ? 'Dashboard' : label}</span>
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+              <span className="flex-1">{label}</span>
               <CountBadge to={to} count={counts[to] ?? 0} />
             </NavLink>
           ))}
@@ -102,12 +125,12 @@ function Shell() {
             </div>
           </div>
           <OnlineToggle />
-          <p className="text-[11px] text-muted">Silica Drive {APP_VERSION_LABEL}</p>
+          <p className="text-xs text-muted">Silica Drive {APP_VERSION_LABEL}</p>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className={`mx-auto w-full flex-1 ${fullHeight ? 'max-w-none' : 'max-w-5xl'} ${immersive ? '' : `pb-[calc(4rem+env(safe-area-inset-bottom))] ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
+        <main className={`mx-auto w-full flex-1 ${fullHeight ? 'max-w-none' : 'max-w-5xl'} ${immersive ? '' : `${online || fullHeight ? 'pb-[calc(4rem+env(safe-area-inset-bottom))]' : 'pb-[calc(7.5rem+env(safe-area-inset-bottom))]'} ${fullHeight ? 'lg:pb-0' : 'lg:pb-8'}`}`}>
           <Outlet />
         </main>
       </div>
@@ -122,7 +145,7 @@ function Shell() {
                 className={({ isActive }) => `flex flex-col items-center justify-center gap-1 text-[12px] font-semibold ${isActive ? 'text-accent' : 'text-muted'}`}
               >
                 <span className="relative">
-                  <Icon className="h-[22px] w-[22px]" />
+                  <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
                   <CountBadge to={to} count={counts[to] ?? 0} className="absolute -right-3 -top-1.5" />
                 </span>
                 {label}
@@ -131,6 +154,7 @@ function Shell() {
           </div>
         </nav>
       )}
+      <NoSignalBar withTabBar={!immersive && location.pathname !== '/dashboard'} />
       <InstallBanner />
       <QueueSync />
     </div>

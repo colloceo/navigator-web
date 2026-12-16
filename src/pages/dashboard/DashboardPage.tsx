@@ -2,17 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, MapPinCheck, Navigation, Phone, X } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Loader2, Mail, MapPinCheck, Navigation, Phone, X } from 'lucide-react';
 import { OrderMap } from '../../components/maps/OrderMap';
 import { OfferExpiry } from '../../components/OfferExpiry';
 import { OnlineToggle } from '../../components/OnlineToggle';
 import { QueuedNote } from '../../components/QueuedNote';
 import { Avatar } from '../../components/ui/Avatar';
 import { Badge } from '../../components/ui/Badge';
+import { ErrorNote } from '../../components/ui/ErrorNote';
 import { StopsRail } from '../../components/OrderCard';
-import { useAuth } from '../../contexts/AuthContext';
-import { useDriverWork } from '../../contexts/DriverWorkContext';
+import { useApi, useAuth } from '../../contexts/AuthContext';
+import { ordersProblem, useDriverWork } from '../../contexts/DriverWorkContext';
 import { useDriverLocation, useFastLocation } from '../../contexts/LocationContext';
+import { useOnline } from '../../hooks/useOnline';
 import { useOrderRoute } from '../../hooks/useOrderRoute';
 import { greeting, mapsDirectionsUrl, money, orderNumber, orderStops, placeLatLng, placeLine, placeTitle } from '../../utils/format';
 import type { Driver, Order } from '../../types';
@@ -44,7 +46,15 @@ function markArrivalSeen(key: string) {
 export function DashboardPage() {
   const { driver } = useAuth();
   const { position } = useDriverLocation();
-  const { groups } = useDriverWork();
+  const { groups, orders, ordersUpdatedAt } = useDriverWork();
+  const online = useOnline();
+  // No signal or a failed load must never read as "no work": say so above whatever is shown.
+  const problem = ordersProblem(orders.error, orders.data ? ordersUpdatedAt : null, online);
+  const problemNote = problem ? (
+    <div className="mb-3">
+      <ErrorNote message={problem} onRetry={() => void orders.reload()} />
+    </div>
+  ) : null;
 
   const current = groups?.current ?? null;
   const toRespond = groups?.respond ?? [];
@@ -107,7 +117,7 @@ export function DashboardPage() {
   const isDesktop = useIsDesktop();
   // The floating card (380px + 16px inset) covers the map's right side on desktop.
   const coveredRight = isDesktop ? (collapsed ? 0 : 396) : 0;
-  const summary = current && destination ? `Stop ${route.currentStop + 1} of ${stops.length} · ${placeTitle(destination)}` : 'No active job';
+  const summary = !online && problem ? 'No signal. Showing your last orders.' : current && destination ? `Stop ${route.currentStop + 1} of ${stops.length} · ${placeTitle(destination)}` : 'No active job';
 
   return (
     <div className="relative flex h-[calc(100dvh-4rem-env(safe-area-inset-bottom))] flex-col bg-[#E8EAED] dark:bg-[#0B1220] lg:h-[100dvh]">
@@ -138,7 +148,7 @@ export function DashboardPage() {
           />
         {driver?.online && speedKmh != null && (
           <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-xl border border-line bg-sheet px-3 py-2 text-sm font-bold text-ink shadow-md lg:bottom-auto lg:top-4">
-            <Gauge className="h-4 w-4 text-accent" /> {speedKmh} <span className="text-xs font-medium text-muted">km/h</span>
+            <Gauge className="h-4 w-4 text-accent" aria-hidden="true" /> {speedKmh} <span className="text-xs font-medium text-muted">km/h</span>
           </div>
         )}
       </div>
@@ -148,7 +158,7 @@ export function DashboardPage() {
       <aside
         style={dragOffset ? { transform: `translateY(${dragOffset}px)` } : undefined}
         className={`z-10 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl ${
-          dragOffset ? '' : 'transition-transform duration-200 ease-out'
+          dragOffset ? '' : 'transition-transform duration-200 ease-out motion-reduce:transition-none'
         }`}
       >
         <button
@@ -178,20 +188,21 @@ export function DashboardPage() {
             onClick={() => setCollapsed((c) => !c)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'Show job details' : 'Hide job details'}
-            className="-mr-1.5 rounded-lg p-1.5 text-muted hover:bg-card hover:text-ink"
+            className="icon-btn -mr-2"
           >
-            {collapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+            {collapsed ? <ChevronDown className="h-5 w-5" aria-hidden="true" /> : <ChevronUp className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
         <div
-          className={`grid transition-[grid-template-rows] duration-200 ease-out lg:block ${
+          className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none lg:block ${
             collapsed ? 'grid-rows-[0fr] lg:hidden' : 'grid-rows-[1fr]'
           }`}
         >
         <div className="min-h-0 overflow-hidden lg:p-5">
+        {problemNote}
         {current && destination ? (
           <div>
-            <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-card p-1 lg:hidden" role="tablist" aria-label="Job drawer sections">
+            <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-card p-1 lg:hidden" role="group" aria-label="Job drawer sections">
               {(
                 [
                   ['job', 'Job'],
@@ -204,10 +215,9 @@ export function DashboardPage() {
                 <button
                   key={key}
                   type="button"
-                  role="tab"
-                  aria-selected={drawerTab === key}
+                  aria-pressed={drawerTab === key}
                   onClick={() => setDrawerTab(key)}
-                  className={`rounded-lg py-1.5 text-xs font-semibold transition-colors ${
+                  className={`min-h-[44px] rounded-lg px-1 text-xs font-semibold transition-colors motion-reduce:transition-none ${
                     drawerTab === key ? 'bg-sheet text-ink shadow-sm' : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -223,8 +233,8 @@ export function DashboardPage() {
                   <div className="flex items-start gap-2">
                     <MapPinCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden="true" />
                     <p className="min-w-0 flex-1 text-[15px] font-bold leading-snug text-ink">You've arrived at {placeTitle(destination)}</p>
-                    <button type="button" onClick={() => setArrived(null)} aria-label="Dismiss" className="-m-1 rounded-lg p-1.5 text-muted hover:text-ink">
-                      <X className="h-4 w-4" />
+                    <button type="button" onClick={() => setArrived(null)} aria-label="Dismiss" className="icon-btn -m-2 shrink-0">
+                      <X className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                   <Link to={`/orders/${current.id}`} className="btn-primary mt-3 w-full">
@@ -233,7 +243,7 @@ export function DashboardPage() {
                 </div>
               )}
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                <p className="text-sm font-bold text-ink2">
                   Stop {route.currentStop + 1} of {stops.length}
                 </p>
                 <Badge tone={orderPill(current).tone}>{orderPill(current).label}</Badge>
@@ -242,25 +252,25 @@ export function DashboardPage() {
               {placeLine(destination) && <p className="text-sm text-ink2">{placeLine(destination)}</p>}
 
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <Stat label="ETA" value={formatDuration(route.etaSeconds)} />
-                <Stat label="Left" value={formatDistance(route.distanceRemaining)} />
-                <Stat label="Done" value={`${route.progress}%`} />
+                <Stat label="Arrive in" value={formatDuration(route.etaSeconds)} />
+                <Stat label="Distance left" value={formatDistance(route.distanceRemaining)} />
+                <Stat label="Route done" value={`${route.progress}%`} />
               </dl>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
-                <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${route.progress}%` }} />
+                <div className="h-full rounded-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${route.progress}%` }} />
               </div>
               <p className="mt-3 font-mono text-xs text-muted">{orderNumber(current)}</p>
 
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {directions ? (
                   <a href={directions} target="_blank" rel="noreferrer" className="btn-primary">
-                    <Navigation className="h-4 w-4" /> Navigate
+                    <Navigation className="h-4 w-4" aria-hidden="true" /> Navigate
                   </a>
                 ) : (
                   <span />
                 )}
                 <Link to={`/orders/${current.id}`} className="btn-quiet">
-                  Details <ArrowRight className="h-4 w-4" />
+                  Details <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
               </div>
             </div>
@@ -282,12 +292,12 @@ export function DashboardPage() {
                     </div>
                     {customer.phone && (
                       <a href={`tel:${customer.phone}`} aria-label="Call customer" className="btn-quiet px-3 py-2">
-                        <Phone className="h-4 w-4" />
+                        <Phone className="h-4 w-4" aria-hidden="true" />
                       </a>
                     )}
                     {customer.email && (
                       <a href={`mailto:${customer.email}`} aria-label="Email customer" className="btn-quiet px-3 py-2">
-                        <Mail className="h-4 w-4" />
+                        <Mail className="h-4 w-4" aria-hidden="true" />
                       </a>
                     )}
                   </div>
@@ -305,7 +315,7 @@ export function DashboardPage() {
           </div>
         ) : (
           <div>
-            <NoJob groups={groups} driver={driver} />
+            <NoJob groups={groups} driver={driver} failed={!!orders.error && !orders.data} />
             {/* Phones: what is waiting, right under the note (desktop shows it below the panel). */}
             <div className="mt-1 max-h-[45dvh] overflow-y-auto overflow-x-hidden lg:hidden">
               <TodaySections groups={groups} driver={driver} flush />
@@ -330,12 +340,12 @@ export function DashboardPage() {
                 <p className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{customer.name}</p>
                 {customer.phone && (
                   <a href={`tel:${customer.phone}`} aria-label="Call customer" className="btn-quiet px-3 py-2">
-                    <Phone className="h-4 w-4" />
+                    <Phone className="h-4 w-4" aria-hidden="true" />
                   </a>
                 )}
                 {customer.email && (
                   <a href={`mailto:${customer.email}`} aria-label="Email customer" className="btn-quiet px-3 py-2">
-                    <Mail className="h-4 w-4" />
+                    <Mail className="h-4 w-4" aria-hidden="true" />
                   </a>
                 )}
               </div>
@@ -350,10 +360,12 @@ export function DashboardPage() {
 }
 
 /** Says why there is no job on screen and who acts next. */
-function NoJob({ groups, driver }: { groups: OrderGroups | null; driver: Driver | null }) {
+function NoJob({ groups, driver, failed }: { groups: OrderGroups | null; driver: Driver | null; failed: boolean }) {
   const respond = groups?.respond.length ?? 0;
   const awaiting = groups?.awaitingDispatch.length ?? 0;
   const upcoming = groups?.upcoming.length ?? 0;
+  // The load failed before anything arrived: the note above says why; don't claim there is no work.
+  if (failed) return null;
   const [title, note] = !groups
     ? ['Checking for work', 'Loading your orders.']
     : respond > 0
@@ -377,7 +389,37 @@ function NoJob({ groups, driver }: { groups: OrderGroups | null; driver: Driver 
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{title}</p>
         <p className="mt-0.5 text-sm text-ink2">{note}</p>
+        {groups && !driver?.online && <GoOnlineButton />}
       </div>
+    </div>
+  );
+}
+
+/** The same switch as the header pill, as a full button where the dashboard says "you're offline". */
+function GoOnlineButton() {
+  const api = useApi();
+  const { driver, updateDriver } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const goOnline = async () => {
+    if (!driver) return;
+    setBusy(true);
+    setFailed(null);
+    try {
+      const next = await api<Driver>(`drivers/${driver.id}/toggle-online`, { method: 'POST', body: { online: true } });
+      updateDriver(next?.id ? next : { ...driver, online: true });
+    } catch (err) {
+      setFailed(`Couldn't go online. ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 space-y-2">
+      <button type="button" className="btn-primary" disabled={busy} onClick={goOnline}>
+        {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />} Go online
+      </button>
+      {failed && <ErrorNote message={failed} onRetry={goOnline} />}
     </div>
   );
 }
@@ -390,7 +432,7 @@ function TodaySections({ groups, driver, flush = false }: { groups: OrderGroups 
   if (!groups) return null;
   const { current, respond, upcoming, completedToday } = groups;
   const active = upcoming.length + (current ? 1 : 0);
-  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : '–';
+  const earned = driver?.today_earnings != null && driver.today_earnings !== '' ? money(driver.today_earnings, driver.currency) : 'Not yet';
   return (
     <>
       <PanelSection title="Today" flush={flush}>
@@ -411,7 +453,7 @@ function TodaySections({ groups, driver, flush = false }: { groups: OrderGroups 
         <PanelSection title="Up next" count={upcoming.length} flush={flush}>
           <OrderRows orders={upcoming.slice(0, 5)} />
           <Link to="/orders" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-accent">
-            All orders <ArrowRight className="h-4 w-4" />
+            All orders <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </PanelSection>
       )}
@@ -422,9 +464,9 @@ function TodaySections({ groups, driver, flush = false }: { groups: OrderGroups 
 function PanelSection({ title, count, flush = false, children }: { title: string; count?: number; flush?: boolean; children: ReactNode }) {
   return (
     <section className={`border-t border-line ${flush ? 'py-3' : 'px-5 py-4'}`}>
-      <h2 className="mb-3 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink2">
         {title}
-        {count != null && <span className="rounded-full bg-card px-1.5 text-[11px] text-ink2">{count}</span>}
+        {count != null && <span className="rounded-full bg-card px-2 text-xs leading-5 text-ink2">{count}</span>}
       </h2>
       {children}
     </section>
@@ -447,7 +489,7 @@ function OrderRows({ orders }: { orders: Order[] }) {
                 <OfferExpiry order={o} className="mt-0.5" />
               </div>
               <Badge tone={pill.tone}>{pill.label}</Badge>
-              <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+              <ChevronRight className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
             </Link>
           </li>
         );
