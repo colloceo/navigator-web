@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ArrowRight, ChevronDown, ChevronRight, ChevronUp, Gauge, Inbox, Mail, Navigation, Phone } from 'lucide-react';
@@ -237,18 +238,6 @@ export function DashboardPage() {
       </aside>
     </div>
   );
-}
-
-function useIsDesktop() {
-  const query = '(min-width: 1024px)';
-  const [match, setMatch] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const onChange = () => setMatch(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return match;
 }
 
 function PanelSection({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {

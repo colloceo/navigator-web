@@ -20,7 +20,8 @@ export function AppShell() {
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
   // The dashboard map is already sized to the screen; extra desktop padding made it scroll.
-  const fullHeight = location.pathname === '/dashboard';
+  // Map pages: the map fills the screen on desktop, with a card floating over it.
+  const fullHeight = location.pathname === '/dashboard' || /^\/orders\/[^/]+$/.test(location.pathname);
 
   return (
     <div className="flex min-h-[100dvh] bg-bg">

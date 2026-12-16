@@ -53,6 +53,7 @@ import {
   orderPill,
 } from "../../utils/orderGroups";
 import { formatDistance, formatDuration } from "../../utils/route";
+import { useIsDesktop } from "../../hooks/useIsDesktop";
 
 // Statuses dispatch or the store sets; a driver mid-job is not offered them (same list as the app).
 const STORE_ONLY = [
@@ -98,6 +99,7 @@ export function OrderDetailPage() {
   });
 
   const route = useOrderRoute(order);
+  const isDesktop = useIsDesktop();
   const inProgress = !!order && isInProgress(order) && !isFinishedOrder(order);
   useFastLocation(inProgress && !!driver?.online);
   const offer = useOfferActions(order ?? null);
@@ -322,34 +324,40 @@ export function OrderDetailPage() {
     ),
   ];
 
+  // Phones: header above the map. Desktop: the same header tops the floating card.
+  const header = (className: string) => (
+    <header className={`sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur ${className}`}>
+      <BackButton />
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-mono text-sm font-semibold text-ink">
+          {orderNumber(order)}
+        </p>
+        <p className="text-xs text-muted">
+          {dayLabel(order.scheduled_at || order.created_at)}
+        </p>
+      </div>
+      <Badge tone={pill.tone}>{pill.label}</Badge>
+      <button
+        type="button"
+        onClick={() => reload()}
+        aria-label="Refresh"
+        className="rounded-lg p-2 text-ink2 hover:text-ink"
+      >
+        <RefreshCw
+          className={`h-[18px] w-[18px] ${loading ? "animate-spin" : ""}`}
+        />
+      </button>
+    </header>
+  );
+
   // Items grouped by the stop they go to, as in the app.
   const itemGroups = groupEntities(entities, stops);
 
   return (
-    <div className="flex min-h-[100dvh] flex-col lg:grid lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:p-8">
-      <div className="lg:sticky lg:top-8 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:rounded lg:border lg:border-line">
-        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-line bg-sheet/95 px-2 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] backdrop-blur lg:static">
-          <BackButton />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-mono text-sm font-semibold text-ink">
-              {orderNumber(order)}
-            </p>
-            <p className="text-xs text-muted">
-              {dayLabel(order.scheduled_at || order.created_at)}
-            </p>
-          </div>
-          <Badge tone={pill.tone}>{pill.label}</Badge>
-          <button
-            type="button"
-            onClick={() => reload()}
-            aria-label="Refresh"
-            className="rounded-lg p-2 text-ink2 hover:text-ink"
-          >
-            <RefreshCw
-              className={`h-[18px] w-[18px] ${loading ? "animate-spin" : ""}`}
-            />
-          </button>
-        </header>
+    <div className="flex min-h-[100dvh] flex-col lg:relative lg:h-[100dvh] lg:min-h-0">
+      {/* Desktop: the map fills the page and the order sits in a card floating top-right, as on the dashboard. */}
+      <div className="lg:absolute lg:inset-0">
+        {header("lg:hidden")}
         <OrderMap
           emptyNote="No map location for this order's stops yet."
           stops={route.stops}
@@ -357,15 +365,17 @@ export function OrderDetailPage() {
           driver={route.driver}
           path={route.path}
           fitKey={`${order.id}:${route.currentStop}`}
-          heightClass="h-[34dvh] min-h-[220px] lg:h-[calc(100%-57px)]"
+          heightClass="h-[34dvh] min-h-[220px] lg:h-full"
+          coveredRight={isDesktop ? 432 : 0}
         />
       </div>
 
-      <div className="flex-1 px-4 pb-32 lg:space-y-3 lg:p-0 lg:pb-0">
+      <div className="flex-1 px-4 pb-32 lg:absolute lg:right-4 lg:top-4 lg:flex lg:max-h-[calc(100dvh-11rem)] lg:w-[400px] lg:flex-col lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-line lg:bg-sheet lg:p-0 lg:shadow-2xl lg:[&_.section-card]:rounded-none lg:[&_.section-card]:border-x-0 lg:[&_.section-card]:border-t-0 lg:[&_.section-card]:bg-transparent">
+        {header("hidden lg:flex lg:rounded-t-2xl lg:px-3 lg:pt-3")}
         {notice && (
           <div
             role="status"
-            className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok lg:mt-0"
+            className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-ok/30 bg-ok/10 px-3.5 py-2.5 text-sm text-ok lg:mx-4"
           >
             {notice}
             <button
@@ -378,7 +388,7 @@ export function OrderDetailPage() {
           </div>
         )}
         {(actionError || offer.error) && step.kind === "closed" && (
-          <div className="mt-3 lg:mt-0">
+          <div className="mt-3 lg:mx-4">
             <ErrorNote message={(actionError ?? offer.error)!} />
           </div>
         )}
@@ -601,7 +611,7 @@ export function OrderDetailPage() {
           />
         </nav>
         {!finished && (
-          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-4 lg:rounded lg:border">
+          <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-0 lg:mt-auto lg:rounded-b-2xl lg:border-x-0 lg:border-b-0">
             {respond ? (
               <div className="grid grid-cols-2 gap-2">
                 <button

@@ -97,7 +97,9 @@ export function useOrderRoute(order: Order | null | undefined) {
     stops,
     currentStop,
     driver,
-    path: route ? [...stops.slice(0, currentStop + 1).slice(0, -1), ...route.path] : null,
+    // Road route from the driver through the stops still ahead. Stops already passed keep their
+    // markers but get no line: joining them on drew a straight segment across the map.
+    path: route ? route.path : null,
     distanceRemaining: remaining,
     /** Seconds to the next stop. */
     etaSeconds,
