@@ -2,6 +2,24 @@
 
 Version numbers follow `package.json`; each release shows as `vX.Y.Z · commit · build date` in the app and in `/version.json`.
 
+## Unreleased
+
+The organisation now chooses which interface its drivers get, and the first new one is TinyDrop's school-bus interface.
+
+- **Interface chosen by the organisation:**
+  - after sign-in and after switching organisation, the app asks the server which interface the organisation chose (`GET /tinydrop/v1/driver/app-config`) and opens it;
+  - organisations without TinyDrop, or with "Standard", get the existing app unchanged;
+  - new interfaces are added in `src/experiences/registry.ts`.
+- **TinyDrop school-bus interface** (`/school`), in the yellow-and-black bus livery:
+  - Today: the morning and afternoon trips, a vehicle check before each trip, and Start;
+  - the trip: a map with numbered stops, the current gate as a large card with its children (medical notes flagged), call and message buttons for each family, and directions;
+  - arriving within 60 m of a gate brings up a prompt; the handover takes the family's code on a large keypad, a signature, or "not here" with a reason, and siblings go together;
+  - a running roll call, a "Running late" message to every family still waiting, SOS (hold for 2 seconds), and issue reports tagged with the trip;
+  - a check that the bus is empty before the trip closes;
+  - messages with families, one thread per child, with quick replies;
+  - an alerts inbox, and browser push notifications for: trip ready, child not riding, a parent's message, trip cancelled, gate moved.
+- The service worker now also loads `public/tinydrop-push.js` (push and notification taps).
+
 ## 1.1.0 (2026-12-15)
 
 Brings the web app level with the Silica Drive phone app.

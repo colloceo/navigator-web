@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Push and notification-click handling for the TinyDrop driver interface (public/tinydrop-push.js).
+          importScripts: ['/tinydrop-push.js'],
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
           globIgnores: ['version.json'],

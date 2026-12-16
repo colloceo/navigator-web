@@ -26,10 +26,12 @@ export type RequestOptions = {
   query?: Query;
   token?: string | null;
   signal?: AbortSignal;
+  /** API root other than Fleetbase's /v1, e.g. an extension's own (`/api/tinydrop/v1`). */
+  base?: string;
 };
 
-function buildUrl(path: string, query?: Query): string {
-  const url = `${BASE}/${path.replace(/^\/+/, '')}`;
+function buildUrl(path: string, query?: Query, base: string = BASE): string {
+  const url = `${base}/${path.replace(/^\/+/, '')}`;
   if (!query) return url;
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(query)) {
@@ -61,14 +63,14 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 export async function request<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, query, token, signal } = options;
+  const { method = 'GET', body, query, token, signal, base } = options;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetch(buildUrl(path, query, base), {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

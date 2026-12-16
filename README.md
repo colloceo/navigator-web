@@ -77,6 +77,37 @@ Not carried over:
 - the app's Vehicle and Fleet screens, which are unreachable stubs in the app
 - language switching (the web is English only)
 
+## Interfaces chosen by the organisation
+
+Each organisation picks the interface its drivers see; the driver doesn't choose.
+- The app asks after sign-in, after an organisation switch, and whenever it comes back to the foreground. The question is `GET /api/tinydrop/v1/driver/app-config`, made with the driver's own token.
+- If the answer is `{"interface": "tinydrop"}`, the driver goes to the TinyDrop school-bus interface at `/school`.
+- Any other answer, a 404 (no TinyDrop on the server) or an error sends them to the standard app.
+- The last answer is cached per driver and organisation, so the app opens straight into the right interface.
+
+The organisation sets this in the Fleetbase console under **TinyDrop, Settings, Driver App**. To add another interface:
+- add it to `src/experiences/registry.ts`;
+- add its routes in `App.tsx`;
+- teach `ExperienceContext` how to recognise it.
+
+### TinyDrop school-bus interface
+
+Code lives in `src/experiences/tinydrop/` and is loaded only for drivers who get it. It uses the TinyDrop driver API (`/tinydrop/v1/driver/*`) with the driver's token, so it needs no server key and no extra proxy rule (`/api/` already covers it).
+
+What the driver can do:
+- see today's trips;
+- do the vehicle check;
+- run stops with an arrival prompt and a handover keypad (code, signature or not here);
+- message families;
+- tell waiting families the bus is late, send an SOS or report an issue;
+- confirm the bus is empty at the end.
+
+Maps use OpenStreetMap tiles (Leaflet), so no Google key is needed for this interface.
+
+**Push notifications:** these work in the TinyDrop interface when the server has VAPID keys (`php artisan tinydrop:vapid-keys`).
+- The driver turns them on from Today or Alerts.
+- On iPhone, push needs the app added to the Home Screen (iOS 16.4 or later).
+
 ## Realtime and routing
 
 - **Live updates:** these use SocketCluster (`VITE_SOCKETCLUSTER_*`, default `wss://ws.silica.ke/socketcluster/`), authenticated with a short-lived token from `socket/token`.
@@ -89,7 +120,7 @@ Not carried over:
 ## Limits of a browser
 
 - Location is only sent while the page is open and the driver is online (`drivers/{id}/track`, every 5 s during a trip and every 30 s otherwise). All-day background tracking needs the phone app.
-- No push notifications, so new jobs only show while the page is open (live over the socket).
+- No push notifications in the standard interface, so new jobs only show while the page is open (live over the socket). The TinyDrop interface has push; see above.
 - Barcode proof is typed in, not scanned.
 - Report photos are remembered on the device that took them (the API does not list them back), as in the app.
 
