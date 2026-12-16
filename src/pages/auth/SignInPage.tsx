@@ -96,7 +96,7 @@ export function SignInPage() {
           </Link>
         )}
 
-        <img src="/brand/drive-mark.png" alt="" className="mt-6 h-11 w-11 lg:hidden" />
+        <img src="/brand/drive-mark.png" alt="" className="mx-auto mt-6 h-11 w-11 lg:hidden" />
 
         {!channel ? (
           <form onSubmit={send} className="mt-5 lg:mt-8" noValidate>
