@@ -2,6 +2,15 @@
 
 Version numbers follow `package.json`; each release shows as `vX.Y.Z · commit · build date` in the app and in `/version.json`.
 
+## 1.4.1 (2026-12-17)
+
+Fixes from the first real orders on 1.4.0.
+
+- **Active now card:** the job in hand no longer lists every stop. It shows "Stop 4 of 10", stops done, a progress bar, the stop the driver is heading to (Now), "+N more stops" and the last stop; the full list is on the order page.
+- **Next stop figures:** "Arrive in" and "Next stop" both measure to the next stop, with "Stops left" beside them; the whole route shows on its own line ("Whole route: 13 km left"). Progress bars count stops, so they no longer read 0% when the driver is far from the route.
+- **Organisation steps:** a step that uses an organisation's own status reads "Mark as: Trip in progress" on the button, so it is clearly something to tap.
+- **Readable place names:** names and addresses typed in capitals show in normal case ("James Gichuru Heights, Lavington, Nairobi"); mixed case names stay as typed.
+
 ## 1.4.0 (2026-12-17)
 
 The standard interface names the next step, says plainly when there is no signal, keeps working offline, and is easier to read and tap in the vehicle.

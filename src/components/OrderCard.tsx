@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, ChevronDown, ChevronRight, ChevronUp, Clock, Phone } from 'lucide-react';
 import type { Order } from '../types';
-import { dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
+import { currentStopIndex, dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
 import { orderPill } from '../utils/orderGroups';
 import { Badge } from './ui/Badge';
 
@@ -81,6 +81,56 @@ export function StopsRail({ order, compact = false, current = -1, callable = fal
   );
 }
 
+/**
+ * The job in hand, kept short: where the driver is, the stop they are heading to and the last stop.
+ * The full list of stops is one tap away on the order page.
+ */
+function ActiveStops({ order }: { order: Order }) {
+  const stops = orderStops(order);
+  if (!stops.length) return <p className="text-sm text-muted">No stops on this order.</p>;
+  const now = Math.min(Math.max(currentStopIndex(order), 0), stops.length - 1);
+  const last = stops.length - 1;
+  const between = Math.max(0, last - now - 1);
+  const done = Math.round((now / stops.length) * 100);
+  const row = (i: number, tag?: string) => (
+    <li className="relative flex gap-3">
+      <span
+        className={`relative mt-1 h-[15px] w-[15px] shrink-0 rounded-full border-[3px] ${i === last ? 'border-ok bg-ok' : 'border-accent bg-sheet'}`}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-semibold text-ink">
+          {placeTitle(stops[i])}
+          {tag && <span className="ml-2 rounded bg-accent/10 px-1.5 py-0.5 text-xs font-bold text-accent">{tag}</span>}
+        </p>
+        {placeLine(stops[i]) && <p className="truncate text-xs text-ink2">{placeLine(stops[i])}</p>}
+      </div>
+    </li>
+  );
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <p className="font-semibold text-ink">
+          Stop {now + 1} of {stops.length}
+        </p>
+        {now > 0 && <p className="text-ink2">{now === 1 ? '1 stop done' : `${now} stops done`}</p>}
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
+        <div className="h-full rounded-full bg-accent" style={{ width: `${done}%` }} />
+      </div>
+      <ol className="mt-3 space-y-3">
+        {row(now, 'Now')}
+        {between > 0 && (
+          <li className="pl-[27px] text-xs text-ink2">
+            {between === 1 ? '+1 more stop' : `+${between} more stops`}
+          </li>
+        )}
+        {now !== last && row(last, 'Last stop')}
+      </ol>
+    </div>
+  );
+}
+
 export function OrderCard({ order, footer, hero = false }: { order: Order; footer?: React.ReactNode; hero?: boolean }) {
   const pill = orderPill(order);
   return (
@@ -100,7 +150,7 @@ export function OrderCard({ order, footer, hero = false }: { order: Order; foote
             <ChevronRight className="h-4 w-4 text-muted" />
           </div>
         </div>
-        <StopsRail order={order} compact={!hero} />
+        {hero ? <ActiveStops order={order} /> : <StopsRail order={order} compact />}
       </Link>
       {footer && <div className="border-t border-line px-4 py-3">{footer}</div>}
     </div>

@@ -257,10 +257,10 @@ export function DashboardPage() {
                 <Stat label="Stops left" value={String(Math.max(0, stops.length - route.currentStop))} />
               </dl>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
-                <div className="h-full rounded-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${route.progress}%` }} />
+                <div className="h-full rounded-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${Math.round((route.currentStop / Math.max(stops.length, 1)) * 100)}%` }} />
               </div>
               <p className="mt-2 text-sm text-ink2">
-                {route.distanceRemaining != null ? `Whole route: ${formatDistance(route.distanceRemaining)} left, ${route.progress}% done` : `Whole route: ${route.progress}% done`}
+                {route.distanceRemaining != null ? `Whole route: ${formatDistance(route.distanceRemaining)} left` : `Stop ${route.currentStop + 1} of ${stops.length}`}
               </p>
               <p className="mt-1 font-mono text-xs text-muted">{orderNumber(current)}</p>
 

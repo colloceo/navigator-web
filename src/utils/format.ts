@@ -72,9 +72,10 @@ export function placeTitle(place?: Place | null): string {
 
 export function placeLine(place?: Place | null): string {
   if (!place) return '';
-  const line = [place.street1, place.street2, place.city].filter(Boolean).join(', ');
-  const text = line && line !== place.name ? line : place.address && place.address !== place.name ? place.address : '';
-  return readableCase(text);
+  const line = [place.street1, place.street2, place.city].filter(Boolean).map((part) => readableCase(part)).join(", ");
+  const name = readableCase(place.name);
+  const text = line && line !== name ? line : place.address && readableCase(place.address) !== name ? readableCase(place.address) : '';
+  return text;
 }
 
 export function placeLatLng(place?: Place | null): { lat: number; lng: number } | null {

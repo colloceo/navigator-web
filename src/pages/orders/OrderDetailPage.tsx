@@ -573,13 +573,11 @@ export function OrderDetailPage() {
                 >
                   <div
                     className="h-full rounded-full bg-accent"
-                    style={{ width: `${route.progress}%` }}
+                    style={{ width: `${Math.round((route.currentStop / Math.max(stops.length, 1)) * 100)}%` }}
                   />
                 </div>
                 <p className="mt-2 text-sm text-ink2">
-                  {route.distanceRemaining != null
-                    ? `Whole route: ${formatDistance(route.distanceRemaining)} left, ${route.progress}% done`
-                    : `Whole route: ${route.progress}% done`}
+                  {route.distanceRemaining != null ? `Whole route: ${formatDistance(route.distanceRemaining)} left` : `Stop ${route.currentStop + 1} of ${stops.length}`}
                 </p>
               </>
             )}
