@@ -3,7 +3,7 @@ import { CloudOff, CheckCircle2, RefreshCw } from 'lucide-react';
 import { ApiError } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { storage } from '../../utils/storage';
-import { gateName, useTd, type TdStop, type TdTrip } from './api';
+import { gateName, useTd, type TdHeadcountState, type TdStop, type TdTrip } from './api';
 
 /**
  * Handovers in dead zones. Arrivals and handovers are sent straight away when there is signal; with no
@@ -12,7 +12,7 @@ import { gateName, useTd, type TdStop, type TdTrip } from './api';
  * The saved list survives a reload and sign-out (it is per driver) so nothing typed at a gate is lost.
  */
 
-export type QueueKind = 'arrive' | 'confirm';
+export type QueueKind = 'arrive' | 'confirm' | 'headcount' | 'leave';
 
 export type QueueItem = {
   ref: string;
@@ -141,7 +141,8 @@ export function OfflineQueueProvider({ children }: { children: ReactNode }) {
           // The server answered no (trip cancelled, stop changed by the school...): drop it and say so.
           setReachable(true);
           save(itemsRef.current.slice(1));
-          notify({ tripId: item.tripId, tone: 'bad', text: `${item.stopLabel}: a saved ${item.kind === 'arrive' ? 'arrival' : 'handover'} was not accepted. ${(err as Error).message}` });
+          const what = { arrive: 'arrival', confirm: 'handover', headcount: 'headcount', leave: 'departure' }[item.kind];
+          notify({ tripId: item.tripId, tone: 'bad', text: `${item.stopLabel}: a saved ${what} was not accepted. ${(err as Error).message}` });
         }
       }
     } finally {
@@ -161,7 +162,7 @@ export function OfflineQueueProvider({ children }: { children: ReactNode }) {
         kind,
         tripId: trip.public_id,
         stopId: stop.uuid,
-        stopLabel: stop.stop_type === 'school' ? trip.school_name ?? 'School' : gateName(stop.label),
+        stopLabel: stop.stop_type === 'school' ? trip.school_name ?? 'School' : stop.stop_type === 'venue' ? stop.label ?? 'Venue' : gateName(stop.label),
         body,
         occurredAt: new Date().toISOString(),
         attempts: 0,
@@ -248,7 +249,29 @@ export function applyQueued(trip: TdTrip, items: QueueItem[]): TdTrip {
       if (['pending', 'approaching'].includes(stop.status)) stop.status = 'arrived';
       continue;
     }
-    if (stop.stop_type === 'school') {
+    if (item.kind === 'leave') {
+      stop.status = 'completed';
+      stop.completed_at = item.occurredAt;
+      continue;
+    }
+    if (item.kind === 'headcount') {
+      if (['pending', 'approaching'].includes(stop.status)) stop.status = 'arrived';
+      if (stop.headcount) {
+        const checks = (item.body.checks as { student_uuid?: string; event: string }[] | undefined) ?? [];
+        const children = stop.headcount.children.map((c) => {
+          const check = [...checks].reverse().find((x) => x.student_uuid === c.student_uuid);
+          return check ? { ...c, state: check.event as TdHeadcountState, queued: true } : c;
+        });
+        const count = (state: string) => children.filter((c) => c.state === state).length;
+        stop.headcount = { ...stop.headcount, children, on: count('on'), off: count('off'), staying: count('staying'), collected: count('collected'), missing: count('missing'), unchecked: children.filter((c) => !c.state || c.state === 'found').length };
+        if (stop.role === 'arrive' && stop.headcount.on === 0 && stop.headcount.unchecked === 0 && stop.headcount.missing === 0) {
+          stop.status = 'completed';
+          stop.completed_at = item.occurredAt;
+        }
+      }
+      continue;
+    }
+    if (stop.stop_type === 'school' && trip.kind !== 'excursion') {
       stop.status = 'completed';
       stop.completed_at = item.occurredAt;
       continue;
@@ -271,7 +294,7 @@ export function applyQueued(trip: TdTrip, items: QueueItem[]): TdTrip {
 
   const next = stops.filter((s) => !RESOLVED.includes(s.status)).sort((a, b) => a.sequence - b.sequence)[0];
   for (const s of stops) s.is_current = s.uuid === next?.uuid;
-  const home = stops.filter((s) => s.stop_type === 'home').flatMap((s) => s.students);
+  const home = stops.filter((s) => s.stop_type === 'home' || trip.kind === 'excursion').flatMap((s) => s.students);
 
   return {
     ...trip,
