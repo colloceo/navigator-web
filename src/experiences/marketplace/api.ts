@@ -1,0 +1,123 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { ApiError, request, type RequestOptions } from '../../services/api';
+
+/** The marketplace extension's driver API: the signed-in rider's own earnings and cash. Amounts are minor units. */
+export const MARKETPLACE_BASE = '/api/marketplace/v1';
+
+export type PayScheme = {
+  name: string;
+  currency: string;
+  base_fee: number;
+  per_km_fee: number;
+  included_km: number;
+  extra_pickup_fee: number;
+  minimum_fee: number;
+  peak_multiplier: number;
+  tip_share_percent: number;
+};
+
+export type EarningsSummary = {
+  currency: string;
+  today: { total: number; deliveries: number };
+  week: { total: number; deliveries: number };
+  unsettled: number;
+  pending_payout: number;
+  cash_on_hand: number;
+  last_payout: { amount: number; paid_at: string | null; reference: string | null } | null;
+  settlement_cycle: 'daily' | 'weekly' | 'monthly';
+  pay_scheme: PayScheme | null;
+};
+
+export type Earning = {
+  id: string;
+  order: string | null;
+  currency: string;
+  distance_m: number;
+  pickups: number;
+  base: number;
+  distance: number;
+  extra_pickups: number;
+  peak: number;
+  tip: number;
+  top_up: number;
+  total: number;
+  status: 'available' | 'in_settlement' | 'settled' | 'void';
+  earned_at: string | null;
+};
+
+export type RiderSettlement = {
+  id: string;
+  period_start: string | null;
+  period_end: string | null;
+  deliveries: number;
+  earned: number;
+  tips: number;
+  cash_held: number;
+  net: number;
+  currency: string;
+  status: 'draft' | 'approved' | 'paid';
+  paid_at: string | null;
+  reference: string | null;
+};
+
+export type CashEntry = {
+  id: string;
+  order: string | null;
+  type: 'collected' | 'remitted';
+  amount: number;
+  currency: string;
+  status: 'open' | 'settled';
+  notes: string | null;
+  mismatch: boolean;
+  occurred_at: string | null;
+};
+
+export type CashCollectedResult = { collected: number; due: number; mismatch: boolean; cash_on_hand: number; currency: string };
+
+/** Marketplace driver API (`/api/marketplace/v1/driver/...`) with the signed-in driver's token. */
+export function useMp() {
+  const { token } = useAuth();
+  return useCallback(
+    <T = any,>(path: string, options: Omit<RequestOptions, 'token' | 'base'> = {}) =>
+      request<T>(`driver/${path.replace(/^\/+/, '')}`, { ...options, token, base: MARKETPLACE_BASE }),
+    [token]
+  );
+}
+
+// Whether the rider's organisation runs a marketplace, asked once per sign-in.
+const availability = new Map<string, Promise<boolean>>();
+
+function checkAvailability(token: string): Promise<boolean> {
+  let pending = availability.get(token);
+  if (!pending) {
+    pending = request('driver/summary', { token, base: MARKETPLACE_BASE })
+      .then(() => true)
+      .catch((err) => {
+        // 403/404: not a marketplace rider; offline or a server error: ask again next time.
+        if (err instanceof ApiError && (err.status === 403 || err.status === 404)) return false;
+        availability.delete(token);
+        return false;
+      });
+    availability.set(token, pending);
+  }
+  return pending;
+}
+
+/** True when the earnings and cash screens apply to this rider; false while unknown. */
+export function useMarketplaceRider(): boolean {
+  const { token } = useAuth();
+  const [available, setAvailable] = useState(false);
+  useEffect(() => {
+    if (!token) {
+      setAvailable(false);
+      return;
+    }
+    let live = true;
+    checkAvailability(token).then((value) => live && setAvailable(value));
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  return available;
+}

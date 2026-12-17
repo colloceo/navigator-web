@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, MessagesSquare, Package, UserRound, Wallet } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { useMarketplaceRider } from '../../experiences/marketplace/api';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
 import { InstallBanner } from './InstallBanner';
@@ -14,9 +15,14 @@ const TABS = [
   { to: '/account', label: 'Account', icon: UserRound },
 ];
 
+// Riders of a marketplace also see what they earn and the cash they hold.
+const EARNINGS_TAB = { to: '/earnings', label: 'Earn', icon: Wallet };
+
 export function AppShell() {
   const { driver } = useAuth();
   const location = useLocation();
+  const marketplaceRider = useMarketplaceRider();
+  const tabs = marketplaceRider ? [...TABS.slice(0, 4), EARNINGS_TAB, ...TABS.slice(4)] : TABS;
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
   // The dashboard map is already sized to the screen; extra desktop padding made it scroll.
@@ -33,7 +39,7 @@ export function AppShell() {
           </div>
         </div>
         <nav className="flex-1 space-y-1 px-3">
-          {TABS.map(({ to, label, icon: Icon }) => (
+          {tabs.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -67,8 +73,8 @@ export function AppShell() {
 
       {!immersive && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="grid grid-cols-5">
-            {TABS.map(({ to, label, icon: Icon }) => (
+          <div className={`grid ${tabs.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+            {tabs.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}
