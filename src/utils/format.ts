@@ -55,15 +55,26 @@ export function clock(date: Date): string {
   return formatDate(date, 'HH:mm');
 }
 
+/**
+ * Names and addresses typed in capitals ("JAMES GICHURU RD") read as "James Gichuru Rd". Text with
+ * any lower-case letter is left exactly as typed, and so are short codes like "B" or "A12".
+ */
+export function readableCase(value?: string | null): string {
+  if (!value) return '';
+  if (value !== value.toUpperCase() || !/[A-Z]{2}/.test(value)) return value;
+  return value.toLowerCase().replace(/(^|[\s(/,-])([a-z])/g, (_, gap: string, ch: string) => gap + ch.toUpperCase());
+}
+
 export function placeTitle(place?: Place | null): string {
   if (!place) return 'Unknown place';
-  return place.name || place.street1 || place.address || 'Unnamed place';
+  return readableCase(place.name || place.street1 || place.address) || 'Unnamed place';
 }
 
 export function placeLine(place?: Place | null): string {
   if (!place) return '';
   const line = [place.street1, place.street2, place.city].filter(Boolean).join(', ');
-  return line && line !== place.name ? line : place.address && place.address !== place.name ? place.address : '';
+  const text = line && line !== place.name ? line : place.address && place.address !== place.name ? place.address : '';
+  return readableCase(text);
 }
 
 export function placeLatLng(place?: Place | null): { lat: number; lng: number } | null {

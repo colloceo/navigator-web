@@ -559,10 +559,13 @@ export function OrderDetailPage() {
                     value={formatDuration(route.etaSeconds)}
                   />
                   <MiniStat
-                    label="Distance left"
-                    value={formatDistance(route.distanceRemaining)}
+                    label="Next stop"
+                    value={formatDistance(route.nextStopDistance)}
                   />
-                  <MiniStat label="Route done" value={`${route.progress}%`} />
+                  <MiniStat
+                    label="Stops left"
+                    value={String(Math.max(0, stops.length - route.currentStop))}
+                  />
                 </dl>
                 <div
                   className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-card"
@@ -573,6 +576,11 @@ export function OrderDetailPage() {
                     style={{ width: `${route.progress}%` }}
                   />
                 </div>
+                <p className="mt-2 text-sm text-ink2">
+                  {route.distanceRemaining != null
+                    ? `Whole route: ${formatDistance(route.distanceRemaining)} left, ${route.progress}% done`
+                    : `Whole route: ${route.progress}% done`}
+                </p>
               </>
             )}
             <div className="mt-3 flex gap-2">

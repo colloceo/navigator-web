@@ -101,6 +101,8 @@ export function useOrderRoute(order: Order | null | undefined) {
     // markers but get no line: joining them on drew a straight segment across the map.
     path: route ? route.path : null,
     distanceRemaining: remaining,
+    /** Metres by road to the next stop. */
+    nextStopDistance: route?.legs?.[0]?.distance ?? null,
     /** Seconds to the next stop. */
     etaSeconds,
     progress,

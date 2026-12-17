@@ -253,13 +253,16 @@ export function DashboardPage() {
 
               <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <Stat label="Arrive in" value={formatDuration(route.etaSeconds)} />
-                <Stat label="Distance left" value={formatDistance(route.distanceRemaining)} />
-                <Stat label="Route done" value={`${route.progress}%`} />
+                <Stat label="Next stop" value={formatDistance(route.nextStopDistance)} />
+                <Stat label="Stops left" value={String(Math.max(0, stops.length - route.currentStop))} />
               </dl>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-card" aria-hidden="true">
                 <div className="h-full rounded-full bg-accent transition-all motion-reduce:transition-none" style={{ width: `${route.progress}%` }} />
               </div>
-              <p className="mt-3 font-mono text-xs text-muted">{orderNumber(current)}</p>
+              <p className="mt-2 text-sm text-ink2">
+                {route.distanceRemaining != null ? `Whole route: ${formatDistance(route.distanceRemaining)} left, ${route.progress}% done` : `Whole route: ${route.progress}% done`}
+              </p>
+              <p className="mt-1 font-mono text-xs text-muted">{orderNumber(current)}</p>
 
               <div className="mt-4 grid grid-cols-2 gap-2">
                 {directions ? (

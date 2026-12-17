@@ -66,8 +66,8 @@ export function activityLabel(activity: Activity, stopKind: StopKind = null): st
   const code = activity.code?.toLowerCase() ?? '';
   if (code === 'arrived') return stopKind ? `Arrived at ${STOP_WORDS[stopKind]}` : 'Arrived';
   if (ACTION[code]) return ACTION[code];
-  // A code the organisation made up: its own wording is the best we have.
-  return activity._resolved_status || activity.status || titleize(code);
+  // A code the organisation made up: its wording names a state ("Trip in progress"), so say it is an action.
+  return `Mark as: ${activity._resolved_status || activity.status || titleize(code)}`;
 }
 
 /** Short past-tense line for the confirmation after a step is done. */
