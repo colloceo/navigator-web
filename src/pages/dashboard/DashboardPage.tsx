@@ -87,14 +87,23 @@ export function DashboardPage() {
   const [dragOffset, setDragOffset] = useState(0);
   const dragging = useRef(false);
   const touchY = useRef<number | null>(null);
+  // The whole drawer can be dragged on phones, not only the handle. A swipe that starts inside a list
+  // that scrolls on its own (stops, today) scrolls that list instead.
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => {
+      const list = (e.target as HTMLElement).closest<HTMLElement>('[data-drawer-scroll]');
+      if (list && list.scrollHeight > list.clientHeight + 1) {
+        touchY.current = null;
+        return;
+      }
       touchY.current = e.touches[0].clientY;
       dragging.current = true;
     },
     onTouchMove: (e: React.TouchEvent) => {
       if (touchY.current == null) return;
       const dy = e.touches[0].clientY - touchY.current;
+      // A tap moves a few pixels; only follow the finger once it is clearly a drag.
+      if (Math.abs(dy) < 8) return;
       // Allow smooth finger tracking in the valid direction with slight resistance.
       const clamped = collapsed ? Math.min(0, Math.max(-140, dy)) : Math.max(0, Math.min(180, dy));
       setDragOffset(clamped);
@@ -156,6 +165,7 @@ export function DashboardPage() {
       {/* Phones: a sheet under the map, never over it (Google's logo and terms must stay visible); the
           container's map-coloured background fills its rounded corners. Desktop: a card floating top-right. */}
       <aside
+        {...(isDesktop ? {} : swipe)}
         style={dragOffset ? { transform: `translateY(${dragOffset}px)` } : undefined}
         className={`z-10 rounded-t-2xl border-t border-line bg-sheet px-4 pb-4 pt-1 shadow-[0_-8px_24px_rgba(0,0,0,0.25)] lg:absolute lg:right-4 lg:top-4 lg:mt-0 lg:max-h-[calc(100dvh-11rem)] lg:w-[380px] lg:overflow-y-auto lg:rounded-2xl lg:border lg:p-0 lg:shadow-2xl ${
           dragOffset ? '' : 'transition-transform duration-200 ease-out motion-reduce:transition-none'
@@ -164,7 +174,6 @@ export function DashboardPage() {
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          {...swipe}
           aria-expanded={!collapsed}
           aria-label={collapsed ? 'Show job details' : 'Hide job details'}
           className="flex w-full touch-none flex-col items-center pb-2 pt-1.5 lg:hidden"
@@ -279,7 +288,7 @@ export function DashboardPage() {
             </div>
 
             {drawerTab === 'stops' && (
-              <div className="max-h-56 overflow-y-auto lg:hidden">
+              <div data-drawer-scroll className="max-h-56 overflow-y-auto lg:hidden">
                 <StopsRail order={current} current={route.currentStop} callable />
               </div>
             )}
@@ -311,7 +320,7 @@ export function DashboardPage() {
             )}
 
             {drawerTab === 'today' && (
-              <div className="max-h-[40dvh] overflow-y-auto overflow-x-hidden lg:hidden">
+              <div data-drawer-scroll className="max-h-[40dvh] overflow-y-auto overflow-x-hidden lg:hidden">
                 <TodaySections groups={groups} driver={driver} flush />
               </div>
             )}
@@ -320,7 +329,7 @@ export function DashboardPage() {
           <div>
             <NoJob groups={groups} driver={driver} failed={!!orders.error && !orders.data} />
             {/* Phones: what is waiting, right under the note (desktop shows it below the panel). */}
-            <div className="mt-1 max-h-[45dvh] overflow-y-auto overflow-x-hidden lg:hidden">
+            <div data-drawer-scroll className="mt-1 max-h-[45dvh] overflow-y-auto overflow-x-hidden lg:hidden">
               <TodaySections groups={groups} driver={driver} flush />
             </div>
           </div>

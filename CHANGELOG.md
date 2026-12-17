@@ -2,6 +2,10 @@
 
 Version numbers follow `package.json`; each release shows as `vX.Y.Z · commit · build date` in the app and in `/version.json`.
 
+## 1.4.2 (2026-12-17)
+
+- **Dashboard drawer drags from anywhere:** on phones the job drawer opens and closes by dragging any part of it, not only the small handle at the top. A swipe that starts inside a list that scrolls on its own (stops, today) scrolls the list instead, and taps on buttons work as before.
+
 ## 1.4.1 (2026-12-17)
 
 Fixes from the first real orders on 1.4.0.
