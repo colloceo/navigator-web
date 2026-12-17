@@ -2,6 +2,31 @@
 
 Version numbers follow `package.json`; each release shows as `vX.Y.Z · commit · build date` in the app and in `/version.json`.
 
+## 1.4.0 (2026-12-17)
+
+The standard interface names the next step, says plainly when there is no signal, keeps working offline, and is easier to read and tap in the vehicle.
+
+- **Next step on the button:** on an order under way, when there is one next step the button names it ("Arrived at pickup", "Picked up", "Delivered, add proof") and does it in one tap; the list opens only when there is a real choice. Finishing an order and declining an offer ask first.
+- **Plain status wording** on badges, the dashboard, the order page, the status list and the timeline, from one place (`src/utils/statusLabels.ts`).
+- **Confirmations:** accept, decline, each status change, proof, start and change stop show a short banner and buzz naming what comes next. Banners sit above the bottom bar on phones.
+- **Job done:** when an update finishes an order, a sheet shows the order, what it paid (the rise in today's earnings, when there is one), jobs and earnings today, and the next offer or job.
+- **Your progress on Account** (standard interface only): jobs and route distance for today and this week, and earned today.
+- **In the vehicle:** buttons at least 48 px with bigger text on phones, larger ETA, distance and earnings figures, order cards lead with the time or destination. Stats read "Arrive in", "Distance left" and "Route done". The first tab is "Home".
+- **Arrival prompt:** within 100 m of the current stop the dashboard drawer opens with "You've arrived at <place>" and a Next step button, once per stop.
+- **No signal:**
+  - when orders can't load, the dashboard, Orders tab and Your progress say "No signal. Showing your orders from HH:MM." with Try again, instead of "No work" or zeros; a no-signal bar shows on tab screens;
+  - status changes, accept, decline, start and its first step are saved on the phone and sent in order when signal returns, once each; ones the server refuses show its reason; Accept and Decline wait while a saved change is pending;
+  - signing out with unsent updates asks first.
+- **At the door:** cash to collect and the order's notes show with the stops on phones. Order details drop the internal ID and use plain words for type, proof method and custom fields; item details tuck system IDs under "For dispatch".
+- **Readable and accessible:**
+  - light theme tokens meet WCAG AA (muted 4.65:1, white on the teal button 5.77:1); dark muted text and the unread badge are readable too;
+  - 12 px text floor, sentence case status pills and headings, 44 px touch targets on phones, a visible focus ring, reduced motion respected;
+  - sheets keep focus inside and return it, and ask before discarding a photo, signature, code or typed report;
+  - screen readers hear completed stops, online status, unread counts, offer deadlines and descriptive photo text.
+- **Reports and forms:** issue types, problems, priorities and statuses in everyday words (stored values unchanged), the most common driver problems first, per-field errors that move to the field, odometer in km, currency from the driver, "Report sent" confirmations, and a dismissible warning when some photos don't upload. Sign-up keeps the code when only a photo failed and has a 30 s resend wait.
+- **Chat:** a message that fails to send stays with "Not sent. Tap to retry"; a new conversation no longer needs a name.
+- Back returns to where you came from; the offline dashboard has a Go online button; expired offers collapse; the Account page no longer polls orders in the standard interface.
+
 ## 1.3.0 (2026-12-16)
 
 The standard interface shows drivers on phones what needs them, the same way desktop does.
