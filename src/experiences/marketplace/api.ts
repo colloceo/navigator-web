@@ -15,6 +15,10 @@ export type PayScheme = {
   minimum_fee: number;
   peak_multiplier: number;
   tip_share_percent: number;
+  wait_grace_minutes?: number;
+  wait_per_minute?: number;
+  bonuses?: { deliveries: number; amount: number; period: 'day' | 'week' }[];
+  guarantee?: { per_hour: number; windows?: { days?: number[]; start: string; end: string }[] } | null;
 };
 
 export type WalletSummary = {
@@ -79,14 +83,18 @@ export type EarningsSummary = {
 
 export type Earning = {
   id: string;
+  kind?: 'delivery' | 'bonus' | 'guarantee';
+  label?: string | null;
   order: string | null;
   currency: string;
   distance_m: number;
   pickups: number;
+  wait_minutes?: number;
   base: number;
   distance: number;
   extra_pickups: number;
   peak: number;
+  wait?: number;
   tip: number;
   top_up: number;
   total: number;

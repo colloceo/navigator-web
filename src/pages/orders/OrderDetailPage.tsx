@@ -649,7 +649,18 @@ export function OrderDetailPage() {
         {!finished && (
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur lg:sticky lg:bottom-4 lg:rounded lg:border">
             {respond ? (
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
+                {(() => {
+                  const est = (order.meta as Record<string, any> | undefined)?.marketplace_estimated_pay as { amount?: number; currency?: string; is_peak?: boolean } | undefined;
+                  if (!est || typeof est.amount !== "number" || est.amount <= 0) return null;
+                  return (
+                    <div className="flex items-center justify-between rounded-lg bg-ok/10 px-3 py-2 text-xs">
+                      <span className="font-medium text-ink">Estimated rider pay{est.is_peak ? " (peak)" : ""}</span>
+                      <span className="text-sm font-bold text-ok">{money(est.amount, est.currency)}</span>
+                    </div>
+                  );
+                })()}
+                <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   className="btn-quiet py-3"
@@ -681,6 +692,7 @@ export function OrderDetailPage() {
                   )}{" "}
                   Accept
                 </button>
+              </div>
               </div>
             ) : notStarted ? (
               <button

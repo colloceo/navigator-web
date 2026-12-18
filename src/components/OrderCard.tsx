@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ChevronRight, Clock, Phone } from 'lucide-react';
 import type { Order } from '../types';
-import { dayLabel, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
+import { dayLabel, money, orderNumber, orderStops, placeLine, placeTitle } from '../utils/format';
 import { orderPill } from '../utils/orderGroups';
 import { Badge } from './ui/Badge';
 
@@ -44,6 +44,7 @@ export function StopsRail({ order, compact = false, current = -1, callable = fal
 
 export function OrderCard({ order, footer, hero = false }: { order: Order; footer?: React.ReactNode; hero?: boolean }) {
   const pill = orderPill(order);
+  const estPay = (order.meta as Record<string, any> | undefined)?.marketplace_estimated_pay as { amount?: number; currency?: string; is_peak?: boolean } | undefined;
   return (
     <div className={`panel overflow-hidden ${hero ? 'border-accent/50 ring-1 ring-accent/30' : ''}`}>
       <Link to={`/orders/${order.id}`} className="block p-4 hover:bg-card/60">
@@ -56,6 +57,11 @@ export function OrderCard({ order, footer, hero = false }: { order: Order; foote
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            {estPay && typeof estPay.amount === 'number' && estPay.amount > 0 && (
+              <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[11px] font-bold text-ok">
+                Est. {money(estPay.amount, estPay.currency)}
+              </span>
+            )}
             <Badge tone={pill.tone}>{pill.label}</Badge>
             <ChevronRight className="h-4 w-4 text-muted" />
           </div>

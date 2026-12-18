@@ -274,6 +274,17 @@ export function EarningsPage() {
                   )}
                   {scheme.extra_pickup_fee > 0 && <li>{money(scheme.extra_pickup_fee, scheme.currency)} for each extra pickup</li>}
                   {scheme.peak_multiplier > 1 && <li>×{scheme.peak_multiplier} at peak hours</li>}
+                  {(scheme.wait_per_minute ?? 0) > 0 && (
+                    <li>
+                      {money(scheme.wait_per_minute!, scheme.currency)}/min waiting pay after {scheme.wait_grace_minutes ?? 0} min
+                    </li>
+                  )}
+                  {scheme.bonuses?.map((b, idx) => (
+                    <li key={idx}>
+                      Bonus: {money(b.amount, scheme.currency)} after {b.deliveries} deliveries/{b.period}
+                    </li>
+                  ))}
+                  {(scheme.guarantee?.per_hour ?? 0) > 0 && <li>Hourly guarantee: {money(scheme.guarantee!.per_hour, scheme.currency)}/hr</li>}
                   {scheme.minimum_fee > 0 && <li>At least {money(scheme.minimum_fee, scheme.currency)} per delivery</li>}
                   <li>You keep {scheme.tip_share_percent}% of delivery tips</li>
                 </ul>
@@ -352,26 +363,32 @@ export function EarningsPage() {
             {earnings.data?.earnings.map((e) => (
               <li key={e.id} className="px-4 py-3.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="text-sm font-semibold text-ink">{e.order ?? 'Delivery'}</p>
+                  <p className="text-sm font-semibold text-ink">
+                    {e.kind === 'bonus' ? e.label || 'Delivery bonus' : e.kind === 'guarantee' ? e.label || 'Hourly guarantee top-up' : e.order ?? 'Delivery'}
+                  </p>
                   <p className={`text-sm font-bold ${e.status === 'void' ? 'text-muted line-through' : 'text-ink'}`}>{money(e.total, e.currency)}</p>
                 </div>
                 <p className="mt-0.5 text-xs text-muted">
-                  {when(e.earned_at)} · {km(e.distance_m)}
+                  {when(e.earned_at)}
+                  {(!e.kind || e.kind === 'delivery') && ` · ${km(e.distance_m)}`}
                   {e.pickups > 1 ? ` · ${e.pickups} pickups` : ''}
                   {e.status === 'void' ? ' · cancelled' : e.status === 'settled' ? ' · paid' : e.status === 'in_settlement' ? ' · in a payout' : ''}
                 </p>
-                <p className="mt-1 text-[11px] text-ink2">
-                  {[
-                    `${money(e.base, e.currency)} delivery`,
-                    e.distance > 0 && `${money(e.distance, e.currency)} distance`,
-                    e.extra_pickups > 0 && `${money(e.extra_pickups, e.currency)} pickups`,
-                    e.peak > 0 && `${money(e.peak, e.currency)} peak`,
-                    e.top_up > 0 && `${money(e.top_up, e.currency)} top-up`,
-                    e.tip > 0 && `${money(e.tip, e.currency)} tip`,
-                  ]
-                    .filter(Boolean)
-                    .join(' + ')}
-                </p>
+                {(!e.kind || e.kind === 'delivery') && (
+                  <p className="mt-1 text-[11px] text-ink2">
+                    {[
+                      `${money(e.base, e.currency)} delivery`,
+                      e.distance > 0 && `${money(e.distance, e.currency)} distance`,
+                      e.extra_pickups > 0 && `${money(e.extra_pickups, e.currency)} pickups`,
+                      e.peak > 0 && `${money(e.peak, e.currency)} peak`,
+                      (e.wait ?? 0) > 0 && `${money(e.wait!, e.currency)} wait (${e.wait_minutes ?? 0}m)`,
+                      e.top_up > 0 && `${money(e.top_up, e.currency)} top-up`,
+                      e.tip > 0 && `${money(e.tip, e.currency)} tip`,
+                    ]
+                      .filter(Boolean)
+                      .join(' + ')}
+                  </p>
+                )}
               </li>
             ))}
           </List>
