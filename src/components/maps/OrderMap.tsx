@@ -13,6 +13,10 @@ type Props = {
   /** Index of the stop the driver is heading to; earlier stops are drawn as done. */
   currentStop?: number;
   driver?: LatLng | null;
+  /** Console-defined vehicle SVG/icon URL for the driver marker. */
+  driverIcon?: string | null;
+  /** Live compass heading (degrees) to rotate the vehicle icon. */
+  driverHeading?: number | null;
   /** Road geometry, when known. Otherwise stops are joined with straight lines. */
   path?: LatLng[] | null;
   /** Shown over the map when none of the stops has a location. */
@@ -57,9 +61,110 @@ function fit(map: google.maps.Map, pts: LatLng[]) {
   map.fitBounds(bounds, 56);
 }
 
+/** Rotatable HTML vehicle icon overlay on Google Maps (requires no mapId). */
+function VehicleOverlayMarker({ position, iconUrl, heading }: { position: LatLng; iconUrl: string; heading: number }) {
+  const map = useMap();
+  const overlayRef = useRef<{
+    overlay: google.maps.OverlayView;
+    update: (pos: LatLng, icon: string, rot: number) => void;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!map || typeof google === 'undefined') return;
+    let currentPos = position;
+    let currentIcon = iconUrl;
+    let currentRot = heading;
+    let container: HTMLDivElement | null = null;
+    let img: HTMLImageElement | null = null;
+
+    class VehicleOverlay extends google.maps.OverlayView {
+      onAdd() {
+        container = document.createElement('div');
+        container.title = 'You';
+        container.style.position = 'absolute';
+        container.style.width = '40px';
+        container.style.height = '40px';
+        container.style.borderRadius = '9999px';
+        container.style.background = 'rgba(255,255,255,0.96)';
+        container.style.border = '2.5px solid #0092A8';
+        container.style.boxShadow = '0 3px 10px rgba(0,0,0,0.35)';
+        container.style.display = 'flex';
+        container.style.alignItems = 'center';
+        container.style.justifyContent = 'center';
+        container.style.transform = 'translate(-50%, -50%)';
+        container.style.pointerEvents = 'none';
+        container.style.zIndex = '999';
+
+        img = document.createElement('img');
+        img.src = currentIcon;
+        img.alt = 'Vehicle';
+        img.style.width = '28px';
+        img.style.height = '28px';
+        img.style.objectFit = 'contain';
+        img.style.transform = `rotate(${currentRot}deg)`;
+        img.style.transition = 'transform 0.25s ease';
+        container.appendChild(img);
+
+        const panes = this.getPanes();
+        panes?.overlayMouseTarget.appendChild(container);
+      }
+
+      draw() {
+        if (!container) return;
+        const projection = this.getProjection();
+        if (!projection) return;
+        const pt = projection.fromLatLngToDivPixel(new google.maps.LatLng(currentPos.lat, currentPos.lng));
+        if (pt) {
+          container.style.left = `${pt.x}px`;
+          container.style.top = `${pt.y}px`;
+        }
+        if (img) {
+          if (img.src !== currentIcon) img.src = currentIcon;
+          img.style.transform = `rotate(${currentRot}deg)`;
+        }
+      }
+
+      onRemove() {
+        if (container?.parentNode) {
+          container.parentNode.removeChild(container);
+        }
+        container = null;
+        img = null;
+      }
+    }
+
+    const overlay = new VehicleOverlay();
+    overlay.setMap(map);
+    overlayRef.current = {
+      overlay,
+      update: (pos, icon, rot) => {
+        currentPos = pos;
+        currentIcon = icon;
+        currentRot = rot;
+        overlay.draw();
+      },
+    };
+
+    return () => {
+      overlay.setMap(null);
+      overlayRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
+
+  useEffect(() => {
+    overlayRef.current?.update(position, iconUrl, heading);
+  }, [position.lat, position.lng, iconUrl, heading]);
+
+  return null;
+}
+
 /** `google.maps` exists before the core library (SymbolPath) loads, so wait for it. */
-function DriverMarker({ position, isDark }: { position: LatLng; isDark: boolean }) {
+function DriverMarker({ position, isDark, iconUrl, heading }: { position: LatLng; isDark: boolean; iconUrl?: string | null; heading?: number | null }) {
   const core = useMapsLibrary('core');
+  if (iconUrl) {
+    return <VehicleOverlayMarker position={position} iconUrl={iconUrl} heading={Number(heading) || 0} />;
+  }
   if (!core) return null;
   return (
     <Marker
@@ -90,7 +195,7 @@ function FitButton({ points }: { points: LatLng[] }) {
   );
 }
 
-export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline, fitKey, heightClass = 'h-72', emptyNote }: Props) {
+export function OrderMap({ stops, currentStop = 0, driver, driverIcon, driverHeading, path, encodedPolyline, fitKey, heightClass = 'h-72', emptyNote }: Props) {
   const { isDark } = useAppearance();
   const apiKey = config('GOOGLE_MAPS_API_KEY', '') as string;
 
@@ -142,7 +247,7 @@ export function OrderMap({ stops, currentStop = 0, driver, path, encodedPolyline
               opacity={i < currentStop ? 0.45 : 1}
             />
           ))}
-          {driver && <DriverMarker position={driver} isDark={isDark} />}
+          {driver && <DriverMarker position={driver} isDark={isDark} iconUrl={driverIcon} heading={driverHeading} />}
           <FitButton points={fitPoints} />
         </Map>
       </APIProvider>
