@@ -65,6 +65,29 @@ export type WalletData = {
   payout_settings: { min_withdrawal: number; withdrawals_enabled: boolean };
 };
 
+export type RiderRatingSummary = {
+  average: number | null;
+  count: number;
+};
+
+export type RiderReview = {
+  id: string;
+  rating: number;
+  content: string | null;
+  tags: string[];
+  customer_name: string;
+  order_id: string | null;
+  created_at: string | null;
+};
+
+export type RiderReviewsData = {
+  average: number | null;
+  count: number;
+  counts: Record<string, number>;
+  top_tags: { tag: string; count: number }[];
+  reviews: RiderReview[];
+};
+
 export type EarningsSummary = {
   currency: string;
   today: { total: number; deliveries: number };
@@ -76,6 +99,7 @@ export type EarningsSummary = {
   settlement_cycle: 'daily' | 'weekly' | 'monthly';
   pay_scheme: PayScheme | null;
   wallet?: WalletSummary | null;
+  rating?: RiderRatingSummary;
   payout_method?: string;
   payout_account?: Record<string, string> | null;
   payout_settings?: { min_withdrawal: number; withdrawals_enabled: boolean };
