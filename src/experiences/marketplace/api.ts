@@ -17,6 +17,50 @@ export type PayScheme = {
   tip_share_percent: number;
 };
 
+export type WalletSummary = {
+  id: string;
+  currency: string;
+  balance: number;
+  held: number;
+  available: number;
+  status: string;
+  is_frozen: boolean;
+};
+
+export type WalletTransaction = {
+  id: string;
+  type: string;
+  direction: 'credit' | 'debit';
+  amount: number;
+  signed_amount: number;
+  balance_after: number | null;
+  currency: string;
+  description: string | null;
+  reference: string | null;
+  created_at: string | null;
+};
+
+export type WithdrawalItem = {
+  id: string;
+  amount: number;
+  currency: string;
+  method: string;
+  status: string;
+  reference: string | null;
+  error: string | null;
+  paid_at: string | null;
+  created_at: string | null;
+};
+
+export type WalletData = {
+  wallet: WalletSummary | null;
+  transactions: WalletTransaction[];
+  withdrawals: WithdrawalItem[];
+  payout_method: string;
+  payout_account: Record<string, string> | null;
+  payout_settings: { min_withdrawal: number; withdrawals_enabled: boolean };
+};
+
 export type EarningsSummary = {
   currency: string;
   today: { total: number; deliveries: number };
@@ -27,6 +71,10 @@ export type EarningsSummary = {
   last_payout: { amount: number; paid_at: string | null; reference: string | null } | null;
   settlement_cycle: 'daily' | 'weekly' | 'monthly';
   pay_scheme: PayScheme | null;
+  wallet?: WalletSummary | null;
+  payout_method?: string;
+  payout_account?: Record<string, string> | null;
+  payout_settings?: { min_withdrawal: number; withdrawals_enabled: boolean };
 };
 
 export type Earning = {
