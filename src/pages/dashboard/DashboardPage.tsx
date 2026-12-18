@@ -149,6 +149,8 @@ export function DashboardPage() {
           stops={route.stops}
           currentStop={route.currentStop}
           driver={route.driver}
+          driverIcon={driver?.vehicle_avatar ?? (typeof driver?.vehicle === 'object' ? driver?.vehicle?.avatar_url : null)}
+          driverHeading={position?.heading ?? driver?.heading ?? 0}
           path={route.path}
           fitKey={`${current?.id ?? 'none'}:${route.currentStop}`}
           heightClass="h-full"

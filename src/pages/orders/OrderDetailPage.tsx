@@ -40,7 +40,7 @@ import { Sheet } from "../../components/ui/Sheet";
 import { useToast } from "../../components/ui/Toast";
 import { activityDone, activityLabel, type StopKind } from "../../utils/statusLabels";
 import { useApi, useAuth } from "../../contexts/AuthContext";
-import { useFastLocation } from "../../contexts/LocationContext";
+import { useDriverLocation, useFastLocation } from "../../contexts/LocationContext";
 import { useChannel } from "../../contexts/RealtimeContext";
 import {
   useMarketplaceRider,
@@ -114,6 +114,7 @@ export function OrderDetailPage() {
   const navigate = useNavigate();
   const api = useApi();
   const { driver, token, reloadDriver } = useAuth();
+  const { position } = useDriverLocation();
 
   const load = useCallback(
     (signal: AbortSignal) => api<Order>(`orders/${id}`, { signal }),
@@ -246,6 +247,7 @@ export function OrderDetailPage() {
 
   const sendActivity = async (activity: Activity, proofId?: string) => {
     const before = destination;
+    const currentWaypointId = stops[route.currentStop]?.id;
     const doneKind = stopKind;
     const earnedBefore = driver?.today_earnings;
     const label = activityDone(activity, doneKind);
@@ -254,7 +256,11 @@ export function OrderDetailPage() {
         orderId: id,
         kind: "activity",
         path: `orders/${id}/update-activity`,
-        body: { activity, ...(proofId ? { proof: proofId } : {}) },
+        body: {
+          activity,
+          ...(currentWaypointId ? { waypoint: currentWaypointId } : {}),
+          ...(proofId ? { proof: proofId } : {}),
+        },
         label,
       }),
     );
@@ -273,7 +279,7 @@ export function OrderDetailPage() {
       setJobDone({ order: updated, earnedBefore });
       return;
     }
-    // A completing step can move the driver on to the next stop: say so, as the app does.
+    // Any step that advances to the next stop (e.g. picking up at a kitchen on a multi-kitchen order) pops the Next stop sheet.
     const after = updated?.id
       ? orderStops(updated)[
           Math.min(stopIndexOf(updated), orderStops(updated).length - 1)
@@ -289,7 +295,6 @@ export function OrderDetailPage() {
           : `${done}.`,
     );
     if (
-      activity.complete &&
       updated?.status !== "completed" &&
       before &&
       after &&
@@ -503,6 +508,8 @@ export function OrderDetailPage() {
           stops={route.stops}
           currentStop={route.currentStop}
           driver={route.driver}
+          driverIcon={driver?.vehicle_avatar ?? (typeof driver?.vehicle === "object" ? driver?.vehicle?.avatar_url : null)}
+          driverHeading={position?.heading ?? driver?.heading ?? 0}
           path={route.path}
           fitKey={`${order.id}:${route.currentStop}`}
           heightClass="h-[34dvh] min-h-[220px] lg:h-full"

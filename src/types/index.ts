@@ -97,6 +97,7 @@ export type Vehicle = {
   model?: string | null;
   year?: string | number | null;
   photo_url?: string | null;
+  avatar_url?: string | null;
 };
 
 export type Driver = {
@@ -107,6 +108,8 @@ export type Driver = {
   phone?: string | null;
   photo_url?: string | null;
   avatar_url?: string | null;
+  vehicle_avatar?: string | null;
+  heading?: number | null;
   online?: boolean;
   status?: string | null;
   token?: string;
