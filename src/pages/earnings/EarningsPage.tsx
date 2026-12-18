@@ -1,13 +1,13 @@
 import { useCallback, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Banknote, ChevronRight, Wallet } from 'lucide-react';
+import { Banknote, ChevronRight, Star, Wallet } from 'lucide-react';
 import { format } from 'date-fns';
 import { PageHeader } from '../../components/layout/AppShell';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { ErrorNote } from '../../components/ui/ErrorNote';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useResource } from '../../hooks/useResource';
-import { useMp, type Earning, type EarningsSummary, type RiderSettlement, type WalletData } from '../../experiences/marketplace/api';
+import { useMp, type Earning, type EarningsSummary, type RiderReviewsData, type RiderSettlement, type WalletData } from '../../experiences/marketplace/api';
 import { money, parseDate } from '../../utils/format';
 
 const CYCLE: Record<EarningsSummary['settlement_cycle'], string> = { daily: 'every day', weekly: 'every week', monthly: 'every month' };
@@ -32,7 +32,7 @@ function km(metres: number): string {
 
 export function EarningsPage() {
   const mp = useMp();
-  const [view, setView] = useState<'wallet' | 'deliveries' | 'payouts'>('wallet');
+  const [view, setView] = useState<'wallet' | 'deliveries' | 'payouts' | 'reviews'>('wallet');
   const [withdrawOpen, setWithdrawOpen] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('');
   const [withdrawBusy, setWithdrawBusy] = useState(false);
@@ -56,6 +56,8 @@ export function EarningsPage() {
   const earnings = useResource(loadEarnings, [loadEarnings], { enabled: view === 'deliveries' });
   const loadSettlements = useCallback((signal: AbortSignal) => mp<{ settlements: RiderSettlement[] }>('settlements', { signal }), [mp]);
   const settlements = useResource(loadSettlements, [loadSettlements], { enabled: view === 'payouts' });
+  const loadReviews = useCallback((signal: AbortSignal) => mp<RiderReviewsData>('reviews', { signal }), [mp]);
+  const reviewsRes = useResource(loadReviews, [loadReviews], { enabled: view === 'reviews' });
 
   const s = summary.data;
   const w = walletRes.data?.wallet ?? s?.wallet ?? null;
@@ -262,6 +264,24 @@ export function EarningsPage() {
               <ChevronRight className="h-4 w-4 text-muted" />
             </Link>
 
+            <button
+              type="button"
+              onClick={() => setView('reviews')}
+              className="panel flex w-full items-center gap-3 p-4 text-left hover:bg-card/60"
+            >
+              <Star className={`h-5 w-5 ${s.rating?.count ? 'fill-amber-400 text-amber-500' : 'text-muted'}`} />
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-ink">Customer rating</p>
+                <p className="text-xs text-muted">
+                  {s.rating?.count ? `Based on ${s.rating.count} delivery review${s.rating.count === 1 ? '' : 's'}` : 'No delivery ratings yet'}
+                </p>
+              </div>
+              <span className="text-sm font-bold text-ink">
+                {s.rating?.average ? `${s.rating.average.toFixed(1)} ★` : '—'}
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted" />
+            </button>
+
             {scheme && (
               <section className="panel p-4 text-sm">
                 <h2 className="mb-2 font-semibold text-ink">How you are paid ({scheme.name})</h2>
@@ -293,10 +313,10 @@ export function EarningsPage() {
           </>
         ) : null}
 
-        <div className="flex rounded-lg bg-card p-1 text-sm font-semibold">
-          {(['wallet', 'deliveries', 'payouts'] as const).map((v) => (
+        <div className="flex rounded-lg bg-card p-1 text-xs font-semibold sm:text-sm">
+          {(['wallet', 'deliveries', 'payouts', 'reviews'] as const).map((v) => (
             <button key={v} type="button" onClick={() => setView(v)} className={`flex-1 rounded-md py-2 ${view === v ? 'bg-sheet text-ink shadow-sm' : 'text-muted'}`}>
-              {v === 'wallet' ? 'Wallet' : v === 'deliveries' ? 'Deliveries' : 'Statements'}
+              {v === 'wallet' ? 'Wallet' : v === 'deliveries' ? 'Deliveries' : v === 'payouts' ? 'Statements' : 'Reviews'}
             </button>
           ))}
         </div>
@@ -392,7 +412,7 @@ export function EarningsPage() {
               </li>
             ))}
           </List>
-        ) : (
+        ) : view === 'payouts' ? (
           <List
             loading={settlements.loading && !settlements.data}
             error={settlements.error}
@@ -420,6 +440,98 @@ export function EarningsPage() {
               </li>
             ))}
           </List>
+        ) : (
+          <div className="space-y-4">
+            {reviewsRes.error && <ErrorNote message={reviewsRes.error} onRetry={() => reviewsRes.reload()} />}
+            {reviewsRes.loading && !reviewsRes.data ? (
+              <LoadingSpinner label="Loading your reviews…" />
+            ) : reviewsRes.data ? (
+              <>
+                <section className="panel p-4 space-y-3">
+                  <div className="flex items-center gap-4">
+                    <div className="text-center min-w-[76px]">
+                      <p className="text-3xl font-extrabold text-ink">
+                        {reviewsRes.data.average ? reviewsRes.data.average.toFixed(1) : '—'}
+                      </p>
+                      <div className="mt-0.5 flex justify-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <Star
+                            key={n}
+                            className={`h-3.5 w-3.5 ${n <= Math.round(reviewsRes.data?.average ?? 0) ? 'fill-amber-400 text-amber-500' : 'text-line'}`}
+                          />
+                        ))}
+                      </div>
+                      <p className="mt-1 text-[11px] text-muted">{reviewsRes.data.count} ratings</p>
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      {[5, 4, 3, 2, 1].map((star) => {
+                        const cnt = Number(reviewsRes.data?.counts?.[String(star)] ?? 0);
+                        const pct = reviewsRes.data?.count ? Math.round((cnt / reviewsRes.data.count) * 100) : 0;
+                        return (
+                          <div key={star} className="flex items-center gap-2 text-[11px]">
+                            <span className="w-6 text-right font-semibold text-ink2">{star}★</span>
+                            <div className="flex-1 h-1.5 rounded-full bg-card overflow-hidden">
+                              <div className="h-full rounded-full bg-amber-400" style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="w-6 text-muted">{cnt}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {reviewsRes.data.top_tags.length > 0 && (
+                    <div className="border-t border-line pt-3 space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase text-muted">Top compliments</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {reviewsRes.data.top_tags.map((t) => (
+                          <span key={t.tag} className="rounded-full bg-card px-2.5 py-1 text-xs font-medium text-ink">
+                            {t.tag} <span className="text-muted">({t.count})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+
+                <List
+                  loading={false}
+                  error={null}
+                  onRetry={() => reviewsRes.reload()}
+                  empty={reviewsRes.data.reviews.length === 0}
+                  emptyTitle="No reviews yet"
+                  emptyText="Ratings and compliments from customers after delivered orders will appear here."
+                >
+                  {reviewsRes.data.reviews.map((rev) => (
+                    <li key={rev.id} className="px-4 py-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1">
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`h-3.5 w-3.5 ${n <= rev.rating ? 'fill-amber-400 text-amber-500' : 'text-line'}`}
+                            />
+                          ))}
+                          <span className="ml-1 text-xs font-semibold text-ink">{rev.customer_name}</span>
+                        </div>
+                        <span className="text-[11px] text-muted">{when(rev.created_at, 'd MMM')}</span>
+                      </div>
+                      {rev.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {rev.tags.map((tag) => (
+                            <span key={tag} className="rounded-full bg-card px-2 py-0.5 text-[11px] text-ink2">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {rev.content && <p className="text-sm text-ink2">{rev.content}</p>}
+                    </li>
+                  ))}
+                </List>
+              </>
+            ) : null}
+          </div>
         )}
       </div>
     </div>
