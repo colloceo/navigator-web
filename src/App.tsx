@@ -16,6 +16,8 @@ import { ChatListPage } from './pages/chat/ChatListPage';
 import { ChatThreadPage } from './pages/chat/ChatThreadPage';
 import { CreateChatPage } from './pages/chat/CreateChatPage';
 import { DashboardPage } from './pages/dashboard/DashboardPage';
+import { CashPage } from './pages/earnings/CashPage';
+import { EarningsPage } from './pages/earnings/EarningsPage';
 import { OrderDetailPage } from './pages/orders/OrderDetailPage';
 import { OrderSectionPage } from './pages/orders/OrderSectionPage';
 import { OrdersPage } from './pages/orders/OrdersPage';
@@ -85,6 +87,8 @@ export default function App() {
                     <Route path="/chat/new" element={<CreateChatPage />} />
                     <Route path="/chat/:id" element={<ChatThreadPage />} />
                     <Route path="/account" element={<AccountPage />} />
+      <Route path="/earnings" element={<EarningsPage />} />
+      <Route path="/cash" element={<CashPage />} />
                   </Route>
                   <Route path="/school" element={<TinyDropShell />}>
                     <Route index element={<TdToday />} />

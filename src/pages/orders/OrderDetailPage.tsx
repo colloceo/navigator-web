@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Camera,
   CheckCircle2,
+  Banknote,
+  Check,
   ChevronRight,
   Clock,
   CloudOff,
@@ -40,6 +42,11 @@ import { activityDone, activityLabel, type StopKind } from "../../utils/statusLa
 import { useApi, useAuth } from "../../contexts/AuthContext";
 import { useFastLocation } from "../../contexts/LocationContext";
 import { useChannel } from "../../contexts/RealtimeContext";
+import {
+  useMarketplaceRider,
+  useMp,
+  type CashCollectedResult,
+} from "../../experiences/marketplace/api";
 import { useOfferActions } from "../../hooks/useOrderActions";
 import { useOnline } from "../../hooks/useOnline";
 import { useOrderRoute } from "../../hooks/useOrderRoute";
@@ -94,7 +101,8 @@ type Step =
   | { kind: "entity"; entity: Entity }
   | { kind: "destination-changed"; from: Place; to: Place }
   | { kind: "confirm-finish"; activity: Activity }
-  | { kind: "confirm-decline" };
+  | { kind: "confirm-decline" }
+  | { kind: "cash" };
 
 /** Steps that close the job: a mis-tap can't be undone, so the one-tap button asks first. */
 function finishesJob(activity: Activity): boolean {
@@ -155,6 +163,14 @@ export function OrderDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [jobDone, setJobDone] = useState<{ order: Order; earnedBefore: unknown } | null>(null);
   const close = () => setStep({ kind: "closed" });
+
+  // Marketplace riders confirm the cash they took at the door.
+  const mp = useMp();
+  const marketplaceRider = useMarketplaceRider();
+  const [cashAmount, setCashAmount] = useState("");
+  const [cashRecorded, setCashRecorded] = useState<CashCollectedResult | null>(
+    null,
+  );
 
   const stops = useMemo(() => (order ? orderStops(order) : []), [order]);
   const destination = stops[route.currentStop] ?? null;
@@ -679,7 +695,37 @@ export function OrderDetailPage() {
             <div className="flex-1">
               <p className="text-xs text-muted">Collect on delivery</p>
               <p className="text-sm font-bold text-ink">{cod}</p>
+              {cashRecorded && (
+                <p className="mt-0.5 text-xs text-ok">
+                  You recorded{" "}
+                  {money(cashRecorded.collected, cashRecorded.currency)}{" "}
+                  collected
+                </p>
+              )}
             </div>
+            {marketplaceRider && !notStarted && (
+              <button
+                type="button"
+                className={cashRecorded ? "btn-quiet" : "btn-primary"}
+                onClick={() => {
+                  setCashAmount(
+                    (
+                      (cashRecorded?.collected ??
+                        Number(order.payload?.cod_amount ?? 0)) / 100
+                    ).toFixed(2),
+                  );
+                  setActionError(null);
+                  setStep({ kind: "cash" });
+                }}
+              >
+                {cashRecorded ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Banknote className="h-4 w-4" />
+                )}
+                {cashRecorded ? "Change" : "Cash collected"}
+              </button>
+            )}
           </section>
         )}
 
@@ -790,9 +836,19 @@ export function OrderDetailPage() {
               </div>
             )}
             {respond ? (
-              <>
-              <OfferExpiry order={order} className="mb-2 justify-center" />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-2">
+                <OfferExpiry order={order} className="mb-1 justify-center" />
+                {(() => {
+                  const est = (order.meta as Record<string, any> | undefined)?.marketplace_estimated_pay as { amount?: number; currency?: string; is_peak?: boolean } | undefined;
+                  if (!est || typeof est.amount !== "number" || est.amount <= 0) return null;
+                  return (
+                    <div className="flex items-center justify-between rounded-lg bg-ok/10 px-3 py-2 text-xs">
+                      <span className="font-medium text-ink">Estimated rider pay{est.is_peak ? " (peak)" : ""}</span>
+                      <span className="text-sm font-bold text-ok">{money(est.amount, est.currency)}</span>
+                    </div>
+                  );
+                })()}
+                <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   className="btn-quiet py-3"
@@ -823,7 +879,7 @@ export function OrderDetailPage() {
                   Accept
                 </button>
               </div>
-              </>
+              </div>
             ) : notStarted ? (
               <button
                 type="button"
@@ -931,6 +987,61 @@ export function OrderDetailPage() {
             {actionError && <SheetError message={actionError} />}
           </>
         )}
+      </Sheet>
+
+      <Sheet
+        open={step.kind === "cash"}
+        title="Cash collected"
+        onClose={close}
+      >
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const amount = Math.round(parseFloat(cashAmount) * 100);
+            if (!Number.isFinite(amount) || amount < 0) {
+              setActionError("Enter the amount you collected.");
+              return;
+            }
+            const result = await run("cash", () =>
+              mp<CashCollectedResult>(`orders/${order.id}/cash-collected`, {
+                method: "POST",
+                body: { amount },
+              }),
+            );
+            if (!result) return;
+            setCashRecorded(result);
+            close();
+            toast.show(
+              result.mismatch
+                ? `Recorded ${money(result.collected, result.currency)}. That is different from the ${money(result.due, result.currency)} due, so the office will check it.`
+                : `Recorded ${money(result.collected, result.currency)}. You now hold ${money(result.cash_on_hand, result.currency)}.`,
+            );
+          }}
+        >
+          <p className="text-sm text-ink2">
+            The customer should pay {cod}. Enter what you actually received.
+          </p>
+          <label className="label mt-4" htmlFor="cash-amount">
+            Amount received
+          </label>
+          <input
+            id="cash-amount"
+            className="field"
+            inputMode="decimal"
+            value={cashAmount}
+            onChange={(e) => setCashAmount(e.target.value)}
+          />
+          <div className="mt-5 grid grid-cols-2 gap-2">
+            <button type="button" className="btn-quiet" onClick={close}>
+              Cancel
+            </button>
+            <button type="submit" className="btn-primary" disabled={!!busy}>
+              {busy === "cash" && <Loader2 className="h-4 w-4 animate-spin" />}{" "}
+              Record cash
+            </button>
+          </div>
+          {actionError && <SheetError message={actionError} />}
+        </form>
       </Sheet>
 
       <Sheet

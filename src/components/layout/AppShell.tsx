@@ -1,9 +1,10 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardList, CloudOff, LayoutDashboard, MessagesSquare, Package, UserRound } from 'lucide-react';
+import { ClipboardList, CloudOff, LayoutDashboard, MessagesSquare, Package, UserRound, Wallet } from 'lucide-react';
 import { useApi, useAuth } from '../../contexts/AuthContext';
 import { DriverWorkProvider, useDriverWork } from '../../contexts/DriverWorkContext';
 import { useOnline } from '../../hooks/useOnline';
 import { useQueueSync } from '../../services/statusQueue';
+import { useMarketplaceRider } from '../../experiences/marketplace/api';
 import { APP_VERSION_LABEL } from '../../utils/appVersion';
 import { Avatar } from '../ui/Avatar';
 import { ToastProvider } from '../ui/Toast';
@@ -17,6 +18,9 @@ const TABS = [
   { to: '/chat', label: 'Chat', icon: MessagesSquare },
   { to: '/account', label: 'Account', icon: UserRound },
 ];
+
+// Riders of a marketplace also see what they earn and the cash they hold.
+const EARNINGS_TAB = { to: '/earnings', label: 'Earn', icon: Wallet };
 
 export function AppShell() {
   return (
@@ -85,6 +89,8 @@ function Shell() {
   const counts = useTabCounts();
   const location = useLocation();
   const online = useOnline();
+  const marketplaceRider = useMarketplaceRider();
+  const tabs = marketplaceRider ? [...TABS.slice(0, 4), EARNINGS_TAB, ...TABS.slice(4)] : TABS;
   // Full-screen pages (an order, a conversation) hide the tab bar on phones, as in the app.
   const immersive = /^\/(orders|chat|reports)\/[^/]+/.test(location.pathname);
   // The dashboard map is already sized to the screen; extra desktop padding made it scroll.
@@ -102,7 +108,7 @@ function Shell() {
           </div>
         </div>
         <nav className="flex-1 space-y-1 px-3">
-          {TABS.map(({ to, label, icon: Icon }) => (
+          {tabs.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -137,8 +143,8 @@ function Shell() {
 
       {!immersive && (
         <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-sheet/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-          <div className="grid h-16 grid-cols-5">
-            {TABS.map(({ to, label, icon: Icon }) => (
+          <div className={`grid h-16 ${tabs.length === 6 ? 'grid-cols-6' : 'grid-cols-5'}`}>
+            {tabs.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}
                 to={to}

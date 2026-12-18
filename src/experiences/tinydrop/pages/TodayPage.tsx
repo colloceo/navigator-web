@@ -7,7 +7,7 @@ import type { Driver } from '../../../types';
 import { ChecklistSheet } from '../components/ChecklistSheet';
 import { PushCard } from '../components/PushCard';
 import { TdPageHeader, useShell } from '../TinyDropShell';
-import { timeOf, tripLabel, useTd, type TdTrip } from '../api';
+import { isSpecial, timeOf, tripLabel, useTd, type TdTrip } from '../api';
 import { useOfflineQueue } from '../offlineQueue';
 import { useVoice } from '../voice';
 
@@ -55,6 +55,11 @@ function TripCard({ trip, primary }: { trip: TdTrip; primary: boolean }) {
   return (
     <article className={`mx-4 mt-4 overflow-hidden rounded-2xl border ${primary ? 'border-black' : 'border-line'} bg-sheet`}>
       <div className={`${primary ? 'bg-accent text-black' : ''} px-4 pb-3 pt-4`}>
+        {isSpecial(trip) && (
+          <p className={`mb-1 inline-flex rounded-md px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide ${primary ? 'bg-black text-accent' : 'bg-black text-white'}`}>
+            Special trip{trip.leg === 'return' ? ', way back' : ''}
+          </p>
+        )}
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="td-display text-[22px] leading-tight">{tripLabel(trip)}</h2>
           <span className="td-display td-num text-[22px]">{timeOf(trip.scheduled_start_at)}</span>

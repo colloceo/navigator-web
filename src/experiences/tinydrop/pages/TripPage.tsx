@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Clock, CloudUpload, HeartPulse, KeyRound, MessageSquareText, Navigation, Phone, Siren, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowLeft, BriefcaseMedical, Clock, CloudUpload, HeartPulse, KeyRound, MessageSquareText, Navigation, Phone, Siren, TriangleAlert, Volume2, VolumeX, X } from 'lucide-react';
 import { useDriverLocation, useFastLocation } from '../../../contexts/LocationContext';
 import { useExperience } from '../../../contexts/ExperienceContext';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
@@ -8,11 +8,13 @@ import { HandoverSheet, SchoolHandoverSheet, type HandoverResult } from '../comp
 import { DelaySheet, SosSheet } from '../components/SafetySheets';
 import { SweepSheet } from '../components/SweepSheet';
 import { TripMap } from '../components/TripMap';
+import { Avatar } from '../components/Avatar';
+import { MedicalSheet, MissingBanner, RollCallCard, VenueCard } from '../components/SpecialTrip';
 import { useTrip } from '../hooks';
 import { useShell } from '../TinyDropShell';
 import { applyQueued, SyncStrip, useOfflineQueue } from '../offlineQueue';
 import { spokenList, useVoice } from '../voice';
-import { distanceLabel, firstName, gateName, metersBetween, rollCall, timeOf, tripLabel, type TdStop, type TdStudent, type TdTrip } from '../api';
+import { distanceLabel, firstName, gateName, isSpecial, metersBetween, rollCall, timeOf, tripLabel, type TdStop, type TdStudent, type TdTrip } from '../api';
 
 function studentState(s: TdStudent, direction: TdTrip['direction']) {
   switch (s.status) {
@@ -31,14 +33,24 @@ function studentState(s: TdStudent, direction: TdTrip['direction']) {
 
 /** What the read-aloud says about the stop the bus is heading to. */
 function nextStopLine(trip: TdTrip, stop: TdStop) {
+  if (stop.stop_type === 'venue') {
+    return `Next stop: ${stop.label}.${stop.notes ? ` ${stop.notes}.` : ''}`;
+  }
+  if (stop.stop_type === 'school' && isSpecial(trip)) {
+    const waiting = stop.students.filter((s) => s.status === 'pending').length;
+    return `${trip.school_name ?? 'School'}. ${waiting} ${waiting === 1 ? 'child' : 'children'} to ${stop.role === 'drop' ? 'hand over' : 'tick on'}.`;
+  }
   if (stop.stop_type === 'school') {
     const onBoard = rollCall(trip).onBoard;
     return `Next stop: ${trip.school_name ?? 'school'}.${trip.direction === 'pickup' && onBoard ? ` ${onBoard} ${onBoard === 1 ? 'child' : 'children'} on board.` : ''}`;
   }
-  const waiting = stop.students.filter((s) => s.status === 'pending').map((s) => firstName(s.full_name));
+  const pending = stop.students.filter((s) => s.status === 'pending');
+  const waiting = pending.map((s) => s.preferred_name || firstName(s.full_name));
   const where = [gateName(stop.label), stop.address ? gateName(stop.address, '') : ''].filter(Boolean).join(', ');
   if (waiting.length === 0) return `Next stop: ${where}. No children waiting.`;
-  return `Next stop: ${where}. ${waiting.length} ${waiting.length === 1 ? 'child' : 'children'}: ${spokenList(waiting)}.`;
+  const birthdays = pending.filter((s) => s.birthday_today).map((s) => s.preferred_name || firstName(s.full_name));
+  const cake = birthdays.length ? ` It's ${spokenList(birthdays)}'s birthday today.` : '';
+  return `Next stop: ${where}. ${waiting.length} ${waiting.length === 1 ? 'child' : 'children'}: ${spokenList(waiting)}.${cake}`;
 }
 
 function ChildRow({ s, trip, unread }: { s: TdStudent; trip: TdTrip; unread: number }) {
@@ -46,9 +58,16 @@ function ChildRow({ s, trip, unread }: { s: TdStudent; trip: TdTrip; unread: num
   const state = s.queued ? { text: `${base.text}, saved, sending when there is signal`, tone: 'text-ink2' } : base;
   return (
     <li className="flex items-center gap-3 py-2.5">
+      <Avatar name={s.full_name} photoUrl={s.photo_url} size={48} />
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 text-[17px] font-bold">
           {s.full_name}
+          {s.preferred_name && <span className="text-[14px] font-semibold text-ink2">({s.preferred_name})</span>}
+          {s.birthday_today && (
+            <span className="text-[16px]" role="img" aria-label="Birthday today">
+              🎂
+            </span>
+          )}
           {s.medical_notes && <HeartPulse className="h-4 w-4 shrink-0 text-bad" aria-label={`Medical note: ${s.medical_notes}`} />}
         </p>
         <p className={`text-[14px] ${state.tone}`}>
@@ -147,6 +166,7 @@ export function TripPage() {
   }, [queue.syncedTrip, id, setTrip]);
 
   const [handover, setHandover] = useState(false);
+  const [medical, setMedical] = useState(false);
   const [sos, setSos] = useState(false);
   const [late, setLate] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -195,12 +215,21 @@ export function TripPage() {
     if (on && trip?.status === 'in_progress' && current) setTimeout(() => say(nextStopLine(trip, current)), 50);
   };
 
-  const handedOver = (result: HandoverResult) => {
-    setHandover(false);
+  const handedOver = (result: HandoverResult, close = true) => {
+    if (close) setHandover(false);
     if (result.trip) setTrip(result.trip);
     void reloadTrips();
-    const who = spokenList(result.names);
-    const what = result.method === 'no_show' ? `${who} marked not here.` : who ? `${who} handed over.` : 'Handover done.';
+    const who = spokenList(result.names.filter(Boolean));
+    const what =
+      result.method === 'no_show'
+        ? `${who} marked not here.`
+        : result.method === 'qr_card'
+          ? who
+            ? `${who} on the bus.`
+            : 'On the bus.'
+          : who
+            ? `${who} handed over.`
+            : 'Handover done.';
     if (result.warning) {
       setNotice({ text: result.warning, tone: 'bad' });
       say(`${what} The code did not match. The school has been told.`);
@@ -211,6 +240,13 @@ export function TripPage() {
     } else {
       say(what);
     }
+  };
+
+  // A special-trip roll call or headcount: the trip moves on, the app says what happened.
+  const specialDone = (next: TdTrip | null, spoken?: string) => {
+    if (next) setTrip(next);
+    void reloadTrips();
+    if (spoken) say(spoken);
   };
 
   // The empty-bus check waits for every saved handover to reach the school.
@@ -253,6 +289,11 @@ export function TripPage() {
             {trip.driver_state.delay && `, told families ${trip.driver_state.delay.minutes} min late`}
           </p>
         </div>
+        {isSpecial(trip) && (
+          <button type="button" onClick={() => setMedical(true)} aria-label="Medical and emergency card" className="flex h-11 w-11 items-center justify-center rounded-xl border border-line">
+            <BriefcaseMedical className="h-5 w-5 text-bad" />
+          </button>
+        )}
         {voice.supported && (
           <button
             type="button"
@@ -292,8 +333,14 @@ export function TripPage() {
           </div>
         )}
 
-        {trip.status === 'in_progress' && current && (
-          <StopCard trip={trip} stop={current} distance={distance} busy={busy} onArrive={arrive} onHandover={() => setHandover(true)} />
+        <MissingBanner trip={trip} />
+
+        {trip.status === 'in_progress' && current && isSpecial(trip) && current.stop_type === 'venue' ? (
+          <VenueCard trip={trip} stop={current} onDone={specialDone} />
+        ) : trip.status === 'in_progress' && current && isSpecial(trip) && current.stop_type === 'school' ? (
+          <RollCallCard trip={trip} stop={current} onDone={specialDone} />
+        ) : (
+          trip.status === 'in_progress' && current && <StopCard trip={trip} stop={current} distance={distance} busy={busy} onArrive={arrive} onHandover={() => setHandover(true)} />
         )}
         {actionError && <p className="text-[15px] font-semibold text-bad">{actionError}</p>}
 
@@ -359,10 +406,13 @@ export function TripPage() {
             <ol className="mt-1 divide-y divide-line rounded-2xl border border-line bg-sheet">
               {upcoming.map((s) => (
                 <li key={s.uuid} className="flex items-center gap-3 px-4 py-3">
-                  <span className="td-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-black text-[14px]">{s.stop_type === 'school' ? 'S' : s.sequence}</span>
+                  <span className="td-display flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-black text-[14px]">{s.stop_type === 'school' ? 'S' : s.stop_type === 'venue' ? 'V' : s.sequence}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[16px] font-semibold">{s.stop_type === 'school' ? trip.school_name : gateName(s.label)}</p>
-                    {s.stop_type === 'home' && <p className="truncate text-[14px] text-ink2">{s.students.map((x) => firstName(x.full_name)).join(', ')}</p>}
+                    <p className="truncate text-[16px] font-semibold">{s.stop_type === 'school' ? trip.school_name : s.stop_type === 'venue' ? s.label : gateName(s.label)}</p>
+                    {s.stop_type === 'venue' && s.role_label && <p className="truncate text-[14px] text-ink2">{[s.role_label, s.notes].filter(Boolean).join(', ')}</p>}
+                    {s.stop_type === 'home' && (
+                      <p className="truncate text-[14px] text-ink2">{s.students.map((x) => `${x.preferred_name || firstName(x.full_name)}${x.birthday_today ? ' 🎂' : ''}`).join(', ')}</p>
+                    )}
                   </div>
                   {s.students.some((x) => x.medical_notes) && <HeartPulse className="h-4 w-4 shrink-0 text-bad" aria-label="Medical note at this stop" />}
                 </li>
@@ -377,7 +427,7 @@ export function TripPage() {
             <ul className="mt-1 divide-y divide-line rounded-2xl border border-line bg-sheet">
               {finished.map((s) => (
                 <li key={s.uuid} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[15px]">
-                  <span className="truncate">{s.stop_type === 'school' ? trip.school_name : gateName(s.label)}</span>
+                  <span className="truncate">{s.stop_type === 'school' ? trip.school_name : s.stop_type === 'venue' ? s.label : gateName(s.label)}</span>
                   <span className={`shrink-0 font-semibold ${s.status === 'skipped' ? 'text-muted' : 'text-ok'}`}>{s.status === 'skipped' ? 'Skipped' : timeOf(s.completed_at)}</span>
                 </li>
               ))}
@@ -409,9 +459,11 @@ export function TripPage() {
           open={handover}
           onClose={() => setHandover(false)}
           onDone={handedOver}
+          onProgress={(result) => handedOver(result, false)}
         />
       )}
-      {current && current.stop_type === 'school' && (
+      {isSpecial(trip) && <MedicalSheet trip={trip} open={medical} onClose={() => setMedical(false)} />}
+      {current && current.stop_type === 'school' && !isSpecial(trip) && (
         <SchoolHandoverSheet
           trip={trip}
           stop={current}
