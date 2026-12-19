@@ -31,6 +31,15 @@ export type WalletSummary = {
   is_frozen: boolean;
 };
 
+export type WalletBreakdownLine = {
+  code: string;
+  label: string;
+  amount: number | null;
+  signed_amount: number | null;
+  direction: 'credit' | 'debit' | 'info';
+  detail?: string | null;
+};
+
 export type WalletTransaction = {
   id: string;
   type: string;
@@ -41,6 +50,7 @@ export type WalletTransaction = {
   currency: string;
   description: string | null;
   reference: string | null;
+  breakdown?: WalletBreakdownLine[];
   created_at: string | null;
 };
 

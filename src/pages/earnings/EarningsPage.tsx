@@ -357,7 +357,7 @@ export function EarningsPage() {
                 <li key={tx.id} className="px-4 py-3.5">
                   <div className="flex items-baseline justify-between gap-3">
                     <p className="text-sm font-semibold text-ink">{tx.description || tx.type}</p>
-                    <p className={`text-sm font-bold ${tx.direction === 'debit' ? 'text-bad' : 'text-ok'}`}>
+                    <p className={`text-sm font-bold shrink-0 ${tx.direction === 'debit' ? 'text-bad' : 'text-ok'}`}>
                       {tx.direction === 'debit' ? '−' : '+'}
                       {money(tx.amount, tx.currency)}
                     </p>
@@ -367,6 +367,33 @@ export function EarningsPage() {
                     {tx.created_at ? ` · ${when(tx.created_at)}` : ''}
                     {tx.balance_after !== null ? ` · Bal ${money(tx.balance_after, tx.currency)}` : ''}
                   </p>
+                  {tx.breakdown && tx.breakdown.length > 0 && (
+                    <dl className="mt-2 pt-2 border-t border-line/70 space-y-1 text-xs">
+                      {tx.breakdown.map((item, idx) => (
+                        <div key={`${item.code}-${idx}`} className="flex items-center justify-between gap-2">
+                          <dt className="text-muted">
+                            {item.label}
+                            {item.amount !== null && item.detail ? ` · ${item.detail}` : ''}
+                          </dt>
+                          <dd
+                            className={`font-medium shrink-0 ${
+                              item.amount === null
+                                ? 'text-muted'
+                                : item.direction === 'debit'
+                                  ? 'text-bad'
+                                  : item.direction === 'credit'
+                                    ? 'text-ok'
+                                    : 'text-muted'
+                            }`}
+                          >
+                            {item.amount !== null
+                              ? `${item.direction === 'debit' ? '−' : item.direction === 'credit' ? '+' : ''}${money(item.amount, tx.currency)}`
+                              : item.detail || ''}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                 </li>
               ))}
             </List>
