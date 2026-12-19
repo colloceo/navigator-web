@@ -39,6 +39,7 @@ export function EarningsPage() {
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
 
   const [accountOpen, setAccountOpen] = useState(false);
+  const [banks, setBanks] = useState<{ code: string; name: string }[]>([]);
   const [accMethod, setAccMethod] = useState<'mpesa' | 'bank'>('mpesa');
   const [phone, setPhone] = useState('');
   const [accName, setAccName] = useState('');
@@ -78,6 +79,11 @@ export function EarningsPage() {
     setAccountNumber(payoutAccount?.account_number ?? '');
     setAccError(null);
     setAccountOpen(true);
+    if (banks.length === 0) {
+      mp<{ banks: { code: string; name: string }[] }>('banks')
+        .then((res) => setBanks(res.banks ?? []))
+        .catch(() => {});
+    }
   };
 
   const submitAccount = async (e: FormEvent) => {
@@ -220,8 +226,31 @@ export function EarningsPage() {
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        <input type="text" required placeholder="Bank code" value={bankCode} onChange={(e) => setBankCode(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
-                        <input type="text" placeholder="Bank name" value={bankName} onChange={(e) => setBankName(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
+                        {banks.length > 0 ? (
+                          <select
+                            required
+                            value={bankCode}
+                            onChange={(e) => {
+                              const code = e.target.value;
+                              setBankCode(code);
+                              const found = banks.find((b) => b.code === code);
+                              if (found) setBankName(found.name);
+                            }}
+                            className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink"
+                          >
+                            <option value="">Select bank…</option>
+                            {banks.map((b) => (
+                              <option key={b.code} value={b.code}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <>
+                            <input type="text" required placeholder="Bank code" value={bankCode} onChange={(e) => setBankCode(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
+                            <input type="text" placeholder="Bank name" value={bankName} onChange={(e) => setBankName(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
+                          </>
+                        )}
                         <input type="text" required placeholder="Account number" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
                         <input type="text" placeholder="Account name" value={accName} onChange={(e) => setAccName(e.target.value)} className="w-full rounded-lg border border-line bg-sheet px-3 py-2 text-sm text-ink" />
                       </div>
